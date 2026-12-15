@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit, visitorKey } from "@/lib/ratelimit";
+import { ensureContext } from "@/lib/context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -99,6 +100,15 @@ export async function POST(request: NextRequest) {
   const sandbox = process.env.AVATAR_SANDBOX !== "false";
   const avatarId = sandbox ? SANDBOX_AVATAR : body.avatarId || SANDBOX_AVATAR;
 
+  // بدون context يبقى الأفاتار صامتاً ولا يرد — ننشئه تلقائياً
+  const contextId = await ensureContext(key);
+
+  const persona: Record<string, string> = {
+    language: process.env.AVATAR_LANGUAGE || "en",
+  };
+  if (contextId) persona.context_id = contextId;
+  if (process.env.AVATAR_VOICE_ID) persona.voice_id = process.env.AVATAR_VOICE_ID;
+
   try {
     const res = await fetch(`${API_URL}/v1/sessions/token`, {
       method: "POST",
@@ -106,7 +116,7 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify({
         mode: "FULL",
         avatar_id: avatarId,
-        avatar_persona: { language: process.env.AVATAR_LANGUAGE || "en" },
+        avatar_persona: persona,
         is_sandbox: sandbox,
       }),
     });
@@ -146,6 +156,7 @@ export async function POST(request: NextRequest) {
         sessionId: parsed?.data?.session_id ?? null,
         sandbox,
         avatarId,
+        hasContext: Boolean(contextId),
       },
     });
   } catch (err) {

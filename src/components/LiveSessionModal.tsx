@@ -26,6 +26,7 @@ export default function LiveSessionModal({
   const [speaking, setSpeaking] = useState(false);
   const [muted, setMuted] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [silent, setSilent] = useState(false);
 
   const open = Boolean(avatar);
 
@@ -84,6 +85,8 @@ export default function LiveSessionModal({
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json?.message || "تعذّر فتح الجلسة");
+
+      setSilent(json.data?.hasContext === false);
 
       if (json.data?.demo || !json.data?.sessionToken) {
         setDemo(true);
@@ -329,6 +332,14 @@ export default function LiveSessionModal({
         {error && (
           <p className="rounded-xl border border-red-400/20 bg-red-400/[0.07] px-3.5 py-2.5 text-[12.5px] font-light text-red-300">
             {error}
+          </p>
+        )}
+
+        {silent && running && !demo && (
+          <p className="rounded-xl border border-champagne/15 bg-champagne/[0.04] px-3.5 py-2.5 text-[12px] font-light leading-relaxed text-champagne/90">
+            الوجه يبث لكنه بدون شخصية تحاوره، فما بيرد عليك. تعذّر إنشاء
+            الـ context تلقائياً — أنشئه من لوحة المزوّد وضع معرّفه في
+            المتغير <span className="text-champagne">AVATAR_CONTEXT_ID</span>.
           </p>
         )}
 
