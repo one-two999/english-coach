@@ -82,14 +82,14 @@ export default function CreateAvatarModal({
   return (
     <Modal open={open} onClose={onClose}>
       <ModalHead
-        title="أفاتار جديد"
-        sub="يُحفظ على جهازك فقط"
+        title="وجه جديد"
+        sub="يُحفظ على جهازك وحدك"
         onClose={onClose}
       />
 
       <div className="space-y-4 px-5 py-5">
         <div
-          className="h-32 w-full rounded-2xl bg-gray-100 bg-cover bg-center"
+          className="h-32 w-full rounded-2xl bg-ink-3 bg-cover bg-center"
           style={
             image
               ? { backgroundImage: `url(${image})` }
@@ -98,19 +98,19 @@ export default function CreateAvatarModal({
         />
 
         <div>
-          <label className="mb-1.5 block text-[12.5px] font-semibold text-gray-700">
+          <label className="mb-2 block text-[12.5px] font-light text-mist">
             الاسم
           </label>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="مثلاً: نورة"
-            className="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-[14px] outline-none transition focus:border-gray-400"
+            className="w-full rounded-xl border border-white/10 bg-ink-3 px-3.5 py-2.5 text-[14px] font-light text-paper outline-none transition placeholder:text-mist/40 focus:border-champagne/40"
           />
         </div>
 
         <div>
-          <label className="mb-1.5 block text-[12.5px] font-semibold text-gray-700">
+          <label className="mb-2 block text-[12.5px] font-light text-mist">
             صورة (رابط أو رفع)
           </label>
           <input
@@ -118,18 +118,18 @@ export default function CreateAvatarModal({
             onChange={(e) => setImage(e.target.value)}
             placeholder="https://…"
             dir="ltr"
-            className="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-left text-[13px] outline-none transition focus:border-gray-400"
+            className="w-full rounded-xl border border-white/10 bg-ink-3 px-3.5 py-2.5 text-left text-[13px] font-light text-paper outline-none transition placeholder:text-mist/40 focus:border-champagne/40"
           />
           <input
             type="file"
             accept="image/*"
             onChange={onFile}
-            className="mt-2 block w-full text-[12px] text-gray-500 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-[12px] file:font-semibold file:text-gray-700"
+            className="mt-2.5 block w-full text-[12px] font-light text-mist file:mr-3 file:rounded-lg file:border-0 file:bg-white/[0.07] file:px-3 file:py-2 file:text-[12px] file:font-medium file:text-paper"
           />
         </div>
 
         <div>
-          <label className="mb-1.5 block text-[12.5px] font-semibold text-gray-700">
+          <label className="mb-2 block text-[12.5px] font-light text-mist">
             لون البطاقة
           </label>
           <div className="flex flex-wrap gap-2">
@@ -139,8 +139,8 @@ export default function CreateAvatarModal({
                 onClick={() => setGrad(x)}
                 style={{ background: x }}
                 className={
-                  "h-9 w-9 rounded-full ring-offset-2 transition " +
-                  (grad === x ? "ring-2 ring-gray-900" : "ring-0")
+                  "h-9 w-9 rounded-full ring-offset-2 ring-offset-ink-2 transition " +
+                  (grad === x ? "ring-2 ring-champagne" : "ring-0")
                 }
                 aria-label="لون"
               />
@@ -150,13 +150,13 @@ export default function CreateAvatarModal({
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="mb-1.5 block text-[12.5px] font-semibold text-gray-700">
+            <label className="mb-2 block text-[12.5px] font-light text-mist">
               الصوت
             </label>
             <select
               value={voice}
               onChange={(e) => setVoice(e.target.value)}
-              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-[13.5px] outline-none focus:border-gray-400"
+              className="w-full rounded-xl border border-white/10 bg-ink-3 px-3 py-2.5 text-[13.5px] font-light text-paper outline-none focus:border-champagne/40"
             >
               {VOICES.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -167,13 +167,13 @@ export default function CreateAvatarModal({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-[12.5px] font-semibold text-gray-700">
+            <label className="mb-2 block text-[12.5px] font-light text-mist">
               عدد الأوضاع
             </label>
             <select
               value={poseCount}
               onChange={(e) => setPoseCount(Number(e.target.value))}
-              className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-[13.5px] outline-none focus:border-gray-400"
+              className="w-full rounded-xl border border-white/10 bg-ink-3 px-3 py-2.5 text-[13.5px] font-light text-paper outline-none focus:border-champagne/40"
             >
               {[1, 2, 3, 4, 5, 6, 7].map((n) => (
                 <option key={n} value={n}>
@@ -185,16 +185,16 @@ export default function CreateAvatarModal({
         </div>
 
         {error && (
-          <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-[12.5px] text-red-600">
+          <p className="rounded-xl border border-red-400/20 bg-red-400/[0.07] px-3.5 py-2.5 text-[12.5px] font-light text-red-300">
             {error}
           </p>
         )}
 
         <button
           onClick={submit}
-          className="w-full rounded-xl bg-gray-900 py-3 text-[14px] font-bold text-white transition hover:bg-gray-800"
+          className="w-full rounded-xl bg-champagne py-3.5 text-[14.5px] font-semibold text-ink transition hover:bg-[#f0d6b4]"
         >
-          إنشاء الأفاتار
+          إضافة الوجه
         </button>
       </div>
     </Modal>

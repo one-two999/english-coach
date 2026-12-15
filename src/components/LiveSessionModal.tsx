@@ -9,13 +9,9 @@ type Line = { who: "me" | "avatar"; text: string };
 export default function LiveSessionModal({
   avatar,
   onClose,
-  onMinuteUsed,
-  creditsLeft,
 }: {
   avatar: Avatar | null;
   onClose: () => void;
-  onMinuteUsed: () => void;
-  creditsLeft: number;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const sessionRef = useRef<any>(null);
@@ -63,27 +59,16 @@ export default function LiveSessionModal({
   /* ---------- عدّاد الدقائق ---------- */
   useEffect(() => {
     if (state !== "live" && state !== "demo") return;
-    tickRef.current = setInterval(() => {
-      setSeconds((s) => {
-        const next = s + 1;
-        if (next % 60 === 0) onMinuteUsed();
-        return next;
-      });
-    }, 1000);
+    tickRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => {
       if (tickRef.current) clearInterval(tickRef.current);
       tickRef.current = null;
     };
-  }, [state, onMinuteUsed]);
+  }, [state]);
 
   /* ---------- بدء الجلسة ---------- */
   async function start() {
     if (!avatar) return;
-    if (creditsLeft <= 0) {
-      setError("رصيدك خلص — اشحن من صفحة الباقات.");
-      return;
-    }
-
     setError("");
     setState("connecting");
 
@@ -199,14 +184,18 @@ export default function LiveSessionModal({
     <Modal open={open} onClose={onClose} wide>
       <ModalHead
         title={avatar.name}
-        sub={`${avatar.poses.length} ${avatar.poses.length === 1 ? "وضع" : "أوضاع"} · رصيدك ${creditsLeft} دقيقة`}
+        sub={
+          avatar.poses.length > 1
+            ? `${avatar.poses.length} أوضاع`
+            : "جلسة صوتية مباشرة"
+        }
         onClose={onClose}
       />
 
       <div className="space-y-4 px-5 py-5">
         {/* ---- شاشة البث ---- */}
         <div
-          className="relative aspect-video w-full overflow-hidden rounded-2xl bg-gray-900"
+          className="relative aspect-video w-full overflow-hidden rounded-2xl bg-ink ring-1 ring-white/[0.06]"
           style={
             !running || demo
               ? poseImg
@@ -226,30 +215,30 @@ export default function LiveSessionModal({
           />
 
           {running && (
-            <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 font-mono text-[10.5px] font-bold text-white backdrop-blur">
+            <span className="absolute start-3 top-3 flex items-center gap-1.5 rounded-full bg-ink/70 px-2.5 py-1 text-[10.5px] font-medium text-paper backdrop-blur">
               <span
                 className={
                   "h-1.5 w-1.5 rounded-full " +
-                  (demo ? "bg-amber-400" : "bg-red-500")
+                  (demo ? "bg-champagne/60" : "bg-champagne")
                 }
               />
-              {demo ? "DEMO" : "LIVE WebRTC"}
+              {demo ? "تجريبي" : "مباشر"}
             </span>
           )}
 
           {running && (
-            <span className="absolute right-3 top-3 rounded-full bg-black/55 px-2.5 py-1 font-mono text-[10.5px] font-bold text-white backdrop-blur">
+            <span className="absolute end-3 top-3 rounded-full bg-ink/70 px-2.5 py-1 text-[10.5px] font-light text-mist backdrop-blur">
               {mm}:{ss}
             </span>
           )}
 
           {!running && (
-            <div className="absolute inset-0 grid place-items-center bg-black/35 p-6 text-center">
+            <div className="absolute inset-0 grid place-items-center bg-ink/55 p-6 text-center">
               <div>
-                <p className="text-[15px] font-bold text-white">
+                <p className="text-[15px] font-medium text-paper">
                   {state === "connecting" ? "جاري فتح الجلسة…" : "جاهز للبدء"}
                 </p>
-                <p className="mt-1 text-[12.5px] text-white/80">
+                <p className="mt-1.5 text-[12.5px] font-light text-mist">
                   اضغط «ابدأ الجلسة» ثم اكتب أو تكلم
                 </p>
               </div>
@@ -257,11 +246,11 @@ export default function LiveSessionModal({
           )}
 
           {speaking && (
-            <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-end gap-1 rounded-full bg-black/55 px-3 py-2 backdrop-blur">
+            <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-end gap-1 rounded-full bg-ink/70 px-3 py-2 backdrop-blur">
               {[0, 1, 2, 3].map((i) => (
                 <span
                   key={i}
-                  className="w-1 animate-pulse rounded-full bg-white"
+                  className="w-1 animate-pulse rounded-full bg-champagne"
                   style={{
                     height: 6 + ((i * 7) % 14),
                     animationDelay: `${i * 120}ms`,
@@ -275,13 +264,13 @@ export default function LiveSessionModal({
         {/* ---- اختيار الوضع ---- */}
         {avatar.poses.length > 1 && (
           <div className="flex items-center gap-2">
-            <label className="shrink-0 text-[12.5px] font-semibold text-gray-700">
+            <label className="shrink-0 text-[12.5px] font-light text-mist">
               الوضع
             </label>
             <select
               value={pose}
               onChange={(e) => setPose(Number(e.target.value))}
-              className="flex-1 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-[13.5px] outline-none focus:border-gray-400"
+              className="flex-1 rounded-xl border border-white/10 bg-ink-3 px-3 py-2.5 text-[13.5px] font-light text-paper outline-none focus:border-champagne/40"
             >
               {avatar.poses.map((p, i) => (
                 <option key={p.id} value={i}>
@@ -297,7 +286,7 @@ export default function LiveSessionModal({
           <button
             onClick={start}
             disabled={state === "connecting"}
-            className="w-full rounded-xl bg-gray-900 py-3 text-[14px] font-bold text-white transition hover:bg-gray-800 disabled:opacity-50"
+            className="w-full rounded-xl bg-champagne py-3.5 text-[14.5px] font-semibold text-ink transition hover:bg-[#f0d6b4] disabled:opacity-40"
           >
             {state === "connecting" ? "جاري الاتصال…" : "ابدأ الجلسة"}
           </button>
@@ -305,13 +294,13 @@ export default function LiveSessionModal({
           <div className="flex gap-2">
             <button
               onClick={toggleMic}
-              className="flex-1 rounded-xl border border-gray-200 bg-white py-3 text-[13.5px] font-bold text-gray-800 transition hover:bg-gray-50"
+              className="flex-1 rounded-xl border border-white/10 py-3 text-[13.5px] font-medium text-paper transition hover:bg-white/[0.04]"
             >
               {muted ? "تشغيل الميكروفون" : "كتم الميكروفون"}
             </button>
             <button
               onClick={teardown}
-              className="flex-1 rounded-xl bg-red-500 py-3 text-[13.5px] font-bold text-white transition hover:bg-red-600"
+              className="flex-1 rounded-xl bg-white/[0.06] py-3 text-[13.5px] font-medium text-paper transition hover:bg-white/10"
             >
               إنهاء
             </button>
@@ -326,34 +315,34 @@ export default function LiveSessionModal({
             onKeyDown={(e) => e.key === "Enter" && running && speak()}
             placeholder="اكتب نصاً عربي أو إنجليزي…"
             disabled={!running}
-            className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-[14px] outline-none transition focus:border-gray-400 disabled:bg-gray-50"
+            className="min-w-0 flex-1 rounded-xl border border-white/10 bg-ink-3 px-3.5 py-2.5 text-[14px] font-light text-paper outline-none transition placeholder:text-mist/50 focus:border-champagne/40 disabled:opacity-50"
           />
           <button
             onClick={speak}
             disabled={!running || !text.trim()}
-            className="shrink-0 rounded-xl bg-emerald-500 px-5 py-2.5 text-[13.5px] font-bold text-white transition hover:bg-emerald-600 disabled:opacity-40"
+            className="shrink-0 rounded-xl bg-champagne px-5 py-2.5 text-[13.5px] font-semibold text-ink transition hover:bg-[#f0d6b4] disabled:opacity-30"
           >
             Speak
           </button>
         </div>
 
         {error && (
-          <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-[12.5px] text-red-600">
+          <p className="rounded-xl border border-red-400/20 bg-red-400/[0.07] px-3.5 py-2.5 text-[12.5px] font-light text-red-300">
             {error}
           </p>
         )}
 
         {demo && running && (
-          <p className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-[12px] leading-relaxed text-amber-800">
+          <p className="rounded-xl border border-champagne/15 bg-champagne/[0.04] px-3.5 py-2.5 text-[12px] font-light leading-relaxed text-champagne/90">
             وضع تجريبي — الواجهة كاملة بدون بث حقيقي. أضف{" "}
-            <code className="font-mono text-[11px]">AVATAR_API_KEY</code> في
+            <span className="text-champagne">AVATAR_API_KEY</span> في
             Vercel ويتحول لوجه حي.
           </p>
         )}
 
         {/* ---- سجل المحادثة ---- */}
         {lines.length > 0 && (
-          <div className="thin max-h-48 space-y-2 overflow-y-auto rounded-2xl bg-gray-50 p-3">
+          <div className="thin max-h-48 space-y-2 overflow-y-auto rounded-2xl bg-ink/60 p-3 ring-1 ring-white/[0.05]">
             {lines.map((l, i) => (
               <div
                 key={i}
@@ -361,8 +350,8 @@ export default function LiveSessionModal({
                 className={
                   "max-w-[88%] rounded-xl px-3 py-2 text-[13.5px] leading-relaxed " +
                   (l.who === "me"
-                    ? "ms-auto bg-gray-900 text-white"
-                    : "me-auto bg-white text-gray-800 ring-1 ring-gray-200")
+                    ? "ms-auto bg-champagne/90 text-ink"
+                    : "me-auto bg-ink-3 text-paper")
                 }
               >
                 {l.text}

@@ -29,12 +29,12 @@ export default function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/80 backdrop-blur-sm sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
         className={
-          "thin max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl " +
+          "thin max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-ink-2 ring-1 ring-white/[0.08] sm:rounded-3xl " +
           (wide ? "sm:max-w-2xl" : "sm:max-w-lg")
         }
         onClick={(e) => e.stopPropagation()}
@@ -55,17 +55,17 @@ export function ModalHead({
   onClose: () => void;
 }) {
   return (
-    <div className="flex items-start justify-between gap-3 border-b border-gray-100 px-5 py-4">
+    <div className="flex items-start justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
       <div>
-        <h2 className="text-[17px] font-bold text-gray-900">{title}</h2>
-        {sub && <p className="mt-0.5 text-[12.5px] text-gray-500">{sub}</p>}
+        <h2 className="text-[17px] font-medium text-paper">{title}</h2>
+        {sub && <p className="mt-1 text-[12.5px] font-light text-mist">{sub}</p>}
       </div>
       <button
         onClick={onClose}
         aria-label="إغلاق"
-        className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gray-100 text-gray-500 transition hover:bg-gray-200"
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.06] text-mist transition hover:bg-white/10 hover:text-paper"
       >
-        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
           <path d="M6 6l12 12M18 6L6 18" />
         </svg>
       </button>

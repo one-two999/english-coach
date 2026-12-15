@@ -10,7 +10,7 @@ export default function ApiDocsModal({
   open: boolean;
   onClose: () => void;
 }) {
-  const [json, setJson] = useState<string>("");
+  const [json, setJson] = useState("");
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -18,61 +18,44 @@ export default function ApiDocsModal({
     setLoading(true);
     fetch("/api/v1/avatars/public")
       .then((r) => r.json())
-      .then((d) => {
-        const trimmed = {
-          ...d,
-          data: {
-            ...d.data,
-            avatars: (d.data?.avatars ?? []).slice(0, 2),
-          },
-        };
-        setJson(JSON.stringify(trimmed, null, 2));
-      })
+      .then((d) =>
+        setJson(
+          JSON.stringify(
+            { ...d, data: { ...d.data, avatars: (d.data?.avatars ?? []).slice(0, 2) } },
+            null,
+            2
+          )
+        )
+      )
       .catch((e) => setJson(JSON.stringify({ error: String(e) }, null, 2)))
       .finally(() => setLoading(false));
   }, [open]);
 
   return (
     <Modal open={open} onClose={onClose} wide>
-      <ModalHead
-        title="واجهة برمجية عامة"
-        sub="جرّب الطلب وشوف الرد الحقيقي"
-        onClose={onClose}
-      />
+      <ModalHead title="الواجهة البرمجية" sub="عامة، بدون مفتاح" onClose={onClose} />
 
-      <div className="space-y-4 px-5 py-5">
-        <div className="flex items-center gap-2 rounded-xl bg-[#1e2229] px-4 py-3">
-          <span className="rounded-md bg-emerald-400/15 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-400">
+      <div className="space-y-5 px-5 py-5">
+        <div className="flex items-center gap-2.5 rounded-xl bg-ink-3 px-4 py-3">
+          <span className="rounded-md bg-champagne/15 px-2 py-0.5 text-[11px] font-semibold text-champagne">
             GET
           </span>
-          <code className="font-mono text-[12.5px] text-gray-300" dir="ltr">
+          <code className="text-[12.5px] font-light text-mist" dir="ltr">
             /api/v1/avatars/public
           </code>
         </div>
 
-        <div>
-          <p className="mb-2 text-[12.5px] font-semibold text-gray-700">
-            الرد (أول عنصرين)
-          </p>
-          <pre
-            dir="ltr"
-            className="thin max-h-80 overflow-auto rounded-xl bg-[#0f1115] p-4 font-mono text-[11.5px] leading-relaxed text-gray-200"
-          >
-            {loading ? "// جاري الجلب…" : json}
-          </pre>
-        </div>
+        <pre
+          dir="ltr"
+          className="thin max-h-80 overflow-auto rounded-xl bg-ink px-4 py-4 text-[11.5px] font-light leading-relaxed text-mist ring-1 ring-white/[0.05]"
+        >
+          {loading ? "جاري الجلب…" : json}
+        </pre>
 
-        <div className="rounded-xl bg-gray-50 p-4 text-[12.5px] leading-relaxed text-gray-600">
-          <p className="mb-2 font-semibold text-gray-800">ملاحظات</p>
-          <p>
-            <code className="font-mono text-[11.5px]">source: &quot;demo&quot;</code> يعني
-            القائمة محلية تجريبية. أضف{" "}
-            <code className="font-mono text-[11.5px]">AVATAR_API_KEY</code> في
-            متغيرات البيئة وتتحول إلى{" "}
-            <code className="font-mono text-[11.5px]">&quot;live&quot;</code> مع أفاتارات
-            حقيقية.
-          </p>
-        </div>
+        <p className="text-[12.5px] font-light leading-[1.9] text-mist">
+          ترجع قائمة الوجوه المتاحة. قيمة <span className="text-champagne">source</span>{" "}
+          تبيّن إن كانت الوجوه حقيقية من المزوّد أو تجريبية محلية.
+        </p>
       </div>
     </Modal>
   );

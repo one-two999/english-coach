@@ -1,49 +1,46 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { BRAND } from "@/lib/brand";
 import type { Avatar } from "@/lib/types";
 import LiveSessionModal from "@/components/LiveSessionModal";
 import CreateAvatarModal from "@/components/CreateAvatarModal";
 import ApiDocsModal from "@/components/ApiDocsModal";
-import PricingModal from "@/components/PricingModal";
 
-const STORE_AVATARS = "avatar-studio:custom";
-const STORE_CREDITS = "avatar-studio:credits";
-const FREE_MINUTES = 10;
+const STORE_AVATARS = "talk:custom";
+
+const OPENERS = [
+  "So, what did you do today?",
+  "Tell me about a place you love.",
+  "What are you working on these days?",
+  "How was your week?",
+];
 
 export default function Page() {
-  const [tab, setTab] = useState<"custom" | "preset">("preset");
   const [preset, setPreset] = useState<Avatar[]>([]);
   const [custom, setCustom] = useState<Avatar[]>([]);
   const [loading, setLoading] = useState(true);
-  const [source, setSource] = useState<"demo" | "live">("demo");
+  const [live, setLive] = useState(false);
 
   const [session, setSession] = useState<Avatar | null>(null);
   const [creating, setCreating] = useState(false);
   const [docs, setDocs] = useState(false);
-  const [pricing, setPricing] = useState(false);
-  const [credits, setCredits] = useState(FREE_MINUTES);
 
-  /* ---------- تحميل ما هو محفوظ على الجهاز ---------- */
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORE_AVATARS);
       if (raw) setCustom(JSON.parse(raw));
-      const c = localStorage.getItem(STORE_CREDITS);
-      if (c !== null) setCredits(Math.max(0, Number(c) || 0));
     } catch {
       /* التخزين قد يكون مقفولاً */
     }
   }, []);
 
-  /* ---------- جلب الأفاتارات ---------- */
   useEffect(() => {
     fetch("/api/v1/avatars/public")
       .then((r) => r.json())
       .then((d) => {
         setPreset(d?.data?.avatars ?? []);
-        setSource(d?.data?.source === "live" ? "live" : "demo");
+        setLive(d?.data?.source === "live");
       })
       .catch(() => setPreset([]))
       .finally(() => setLoading(false));
@@ -58,244 +55,306 @@ export default function Page() {
     }
   }, []);
 
-  const spendMinute = useCallback(() => {
-    setCredits((c) => {
-      const next = Math.max(0, c - 1);
-      try {
-        localStorage.setItem(STORE_CREDITS, String(next));
-      } catch {
-        /* تجاهل */
-      }
-      return next;
-    });
-  }, []);
+  const all = [...custom, ...preset];
 
-  const topUp = useCallback((minutes: number) => {
-    setCredits((c) => {
-      const next = c + minutes;
-      try {
-        localStorage.setItem(STORE_CREDITS, String(next));
-      } catch {
-        /* تجاهل */
-      }
-      return next;
-    });
-  }, []);
-
-  const shown = tab === "preset" ? preset : custom;
-  const presetCount = useMemo(() => preset.length, [preset]);
+  const begin = () => {
+    if (all.length) setSession(all[0]);
+  };
 
   return (
-    <div className="mx-auto min-h-screen max-w-3xl bg-white">
-      {/* ================= الهيدر ================= */}
-      <header className="sticky top-0 z-30 border-b border-gray-200 bg-white/90 backdrop-blur">
-        <div className="relative flex h-14 items-center justify-center px-4">
-          <h1 className="text-[17px] font-bold tracking-tight text-gray-900">
-            {BRAND.name}
-          </h1>
+    <div className="min-h-screen">
+      <Nav onDocs={() => setDocs(true)} onNew={() => setCreating(true)} />
 
-          <button
-            onClick={() => setCreating(true)}
-            className="absolute end-4 flex items-center gap-1 rounded-full bg-gray-900 px-3.5 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-gray-800"
-          >
-            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            New
-          </button>
+      <Hero onStart={begin} ready={all.length > 0} />
 
-          <button
-            onClick={() => setPricing(true)}
-            className="absolute start-4 rounded-full bg-gray-100 px-3 py-1.5 text-[12px] font-bold text-gray-700 transition hover:bg-gray-200"
-            title="رصيدك"
-          >
-            {credits} د
-          </button>
-        </div>
-      </header>
+      <HowItWorks />
 
-      {/* ============ التبويبات وشارة الواجهة ============ */}
-      <div className="flex items-center justify-between gap-3 border-b border-gray-200 px-4">
-        <div className="flex">
-          <Tab
-            active={tab === "custom"}
-            onClick={() => setTab("custom")}
-            label={`Custom Avatars (${custom.length})`}
-          />
-          <Tab
-            active={tab === "preset"}
-            onClick={() => setTab("preset")}
-            label={`Preset Avatars (${presetCount})`}
-          />
-        </div>
-
-        <button
-          onClick={() => setDocs(true)}
-          className="my-2 flex shrink-0 items-center gap-2 rounded-full bg-[#1e2229] px-3 py-1.5 transition hover:bg-black"
-        >
-          <span className="flex flex-col items-start leading-none">
-            <span className="font-mono text-[9.5px] font-bold text-emerald-400">
-              GET
-            </span>
-            <span className="mt-0.5 font-mono text-[10px] text-gray-300" dir="ltr">
-              /v1/avatars/public
-            </span>
-          </span>
-          <svg viewBox="0 0 24 24" className="h-3 w-3 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3" />
-          </svg>
-        </button>
-      </div>
-
-      {/* ================= الشبكة ================= */}
-      <main className="px-4 py-4">
-        {source === "demo" && tab === "preset" && !loading && (
-          <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-[12.5px] leading-relaxed text-amber-800">
-            وضع تجريبي — أضف <code className="font-mono text-[11.5px]">AVATAR_API_KEY</code>{" "}
-            في Vercel وتصير الأفاتارات والبث حقيقية.
-          </p>
-        )}
-
-        {loading ? (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="h-60 animate-pulse rounded-2xl bg-gray-100" />
-            ))}
-          </div>
-        ) : shown.length === 0 ? (
-          <Empty
-            custom={tab === "custom"}
-            onCreate={() => setCreating(true)}
-          />
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {shown.map((a) => (
-              <AvatarCard
-                key={a.id}
-                avatar={a}
-                onOpen={() => setSession(a)}
-                onDelete={
-                  a.custom
-                    ? () => save(custom.filter((x) => x.id !== a.id))
-                    : undefined
-                }
-              />
-            ))}
-          </div>
-        )}
-      </main>
-
-      {/* ================= النوافذ ================= */}
-      <LiveSessionModal
-        avatar={session}
-        onClose={() => setSession(null)}
-        onMinuteUsed={spendMinute}
-        creditsLeft={credits}
+      <Gallery
+        avatars={all}
+        loading={loading}
+        live={live}
+        onPick={setSession}
+        onDelete={(id) => save(custom.filter((x) => x.id !== id))}
+        onCreate={() => setCreating(true)}
       />
+
+      <Foot />
+
+      <LiveSessionModal avatar={session} onClose={() => setSession(null)} />
       <CreateAvatarModal
         open={creating}
         onClose={() => setCreating(false)}
-        onCreate={(a) => {
-          save([a, ...custom]);
-          setTab("custom");
-        }}
+        onCreate={(a) => save([a, ...custom])}
       />
       <ApiDocsModal open={docs} onClose={() => setDocs(false)} />
-      <PricingModal
-        open={pricing}
-        onClose={() => setPricing(false)}
-        onTopUp={topUp}
-      />
     </div>
   );
 }
 
-/* ================= مكوّنات صغيرة ================= */
+/* ---------------------------------------------------------------- */
 
-function Tab({
-  active,
-  onClick,
-  label,
-}: {
-  active: boolean;
-  onClick: () => void;
-  label: string;
-}) {
+function Nav({ onDocs, onNew }: { onDocs: () => void; onNew: () => void }) {
   return (
-    <button
-      onClick={onClick}
-      className={
-        "-mb-px border-b-2 px-3 py-3.5 text-[13px] font-semibold transition " +
-        (active
-          ? "border-gray-900 text-gray-900"
-          : "border-transparent text-gray-400 hover:text-gray-600")
-      }
-    >
-      {label}
-    </button>
+    <nav className="sticky top-0 z-30 border-b border-white/5 bg-ink/80 backdrop-blur-xl">
+      <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-5">
+        <span className="text-[19px] font-semibold tracking-tight text-paper">
+          {BRAND.name}
+        </span>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={onDocs}
+            className="rounded-lg px-3 py-2 text-[12.5px] font-normal text-mist transition hover:text-paper"
+          >
+            للمطورين
+          </button>
+          <button
+            onClick={onNew}
+            className="rounded-lg border border-white/10 px-3.5 py-2 text-[12.5px] font-medium text-paper transition hover:border-champagne/40 hover:bg-white/[0.03]"
+          >
+            وجه جديد
+          </button>
+        </div>
+      </div>
+    </nav>
   );
 }
 
-function AvatarCard({
-  avatar,
-  onOpen,
-  onDelete,
-}: {
-  avatar: Avatar;
-  onOpen: () => void;
-  onDelete?: () => void;
-}) {
-  const many = avatar.poses.length > 1;
-  const cover = avatar.poses[0]?.image;
+function Hero({ onStart, ready }: { onStart: () => void; ready: boolean }) {
+  const [idx, setIdx] = useState(0);
+  const [shown, setShown] = useState("");
+
+  useEffect(() => {
+    const full = OPENERS[idx];
+    let i = 0;
+    const type = setInterval(() => {
+      i += 1;
+      setShown(full.slice(0, i));
+      if (i >= full.length) {
+        clearInterval(type);
+        setTimeout(() => {
+          setIdx((n) => (n + 1) % OPENERS.length);
+        }, 2600);
+      }
+    }, 45);
+    return () => clearInterval(type);
+  }, [idx]);
 
   return (
-    <div className="relative">
-      {/* حواف البطاقات المكدّسة خلف اليمين */}
-      {many && (
-        <>
-          <div className="absolute inset-y-3 -end-1.5 w-3 rounded-2xl bg-gray-200/70" />
-          <div className="absolute inset-y-1.5 -end-0.5 w-3 rounded-2xl bg-gray-300/70" />
-        </>
-      )}
+    <header className="halo relative overflow-hidden px-5 pb-20 pt-16 sm:pt-24">
+      <div className="relative mx-auto max-w-2xl text-center">
+        <div className="relative mx-auto mb-10 h-24 w-24">
+          <span className="breathe absolute inset-0 rounded-full bg-champagne/20 blur-xl" />
+          <span className="absolute inset-0 grid place-items-center rounded-full border border-champagne/25 bg-ink-2">
+            <svg
+              viewBox="0 0 24 24"
+              className="h-9 w-9 text-champagne"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+            >
+              <path d="M12 3a3.2 3.2 0 0 1 3.2 3.2v5.4a3.2 3.2 0 0 1-6.4 0V6.2A3.2 3.2 0 0 1 12 3z" />
+              <path d="M5.4 11.2a6.6 6.6 0 0 0 13.2 0M12 18.4V21" />
+            </svg>
+          </span>
+        </div>
 
+        <h1 className="text-[34px] font-semibold leading-[1.25] tracking-tight text-paper sm:text-[46px]">
+          تتكلم إنجليزي
+          <br />
+          بدون ما أحد يسمعك
+        </h1>
+
+        <p className="mx-auto mt-5 max-w-md text-[15px] font-light leading-[1.9] text-mist">
+          وجه يسألك، ينتظر جوابك، ويرد عليك بصوته. تغلط براحتك — ما فيه أحد
+          يحكم عليك هنا.
+        </p>
+
+        <div
+          dir="ltr"
+          className="mx-auto mt-10 max-w-md rounded-2xl border border-white/[0.07] bg-ink-2/70 px-5 py-4 text-left"
+        >
+          <p className="min-h-[52px] text-[16.5px] font-light leading-relaxed text-paper/90">
+            {shown}
+            <span className="caret ms-0.5 text-champagne">|</span>
+          </p>
+        </div>
+
+        <button
+          onClick={onStart}
+          disabled={!ready}
+          className="mt-9 rounded-xl bg-champagne px-8 py-3.5 text-[15px] font-semibold text-ink transition hover:bg-[#f0d6b4] disabled:opacity-40"
+        >
+          {ready ? "ابدأ المحادثة" : "جاري التحميل…"}
+        </button>
+
+        <p className="mt-4 text-[12.5px] font-light text-mist/70">
+          مجاني، وبدون تسجيل
+        </p>
+      </div>
+    </header>
+  );
+}
+
+function HowItWorks() {
+  const steps = [
+    {
+      t: "تختار وجهاً",
+      d: "كل وجه له طبعه وطريقته في الكلام. اختر اللي يريحك.",
+    },
+    {
+      t: "تتكلم بصوتك",
+      d: "اضغط وابدأ. يسمعك مثل ما أنت، بلكنتك وتردّدك.",
+    },
+    {
+      t: "يرد ويصحح",
+      d: "يجاوبك بصوته ويكمل الحوار، ويبيّن لك غلطك بالعربي.",
+    },
+  ];
+
+  return (
+    <section className="border-y border-white/5 bg-ink-2/40 px-5 py-16">
+      <div className="mx-auto max-w-2xl">
+        <ol className="relative space-y-9 border-s border-white/10 ps-7">
+          {steps.map((s) => (
+            <li key={s.t} className="relative">
+              <span className="absolute -start-[33px] top-1.5 h-2.5 w-2.5 rounded-full bg-champagne" />
+              <h3 className="text-[17px] font-medium text-paper">{s.t}</h3>
+              <p className="mt-1.5 text-[14px] font-light leading-[1.85] text-mist">
+                {s.d}
+              </p>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+function Gallery({
+  avatars,
+  loading,
+  live,
+  onPick,
+  onDelete,
+  onCreate,
+}: {
+  avatars: Avatar[];
+  loading: boolean;
+  live: boolean;
+  onPick: (a: Avatar) => void;
+  onDelete: (id: string) => void;
+  onCreate: () => void;
+}) {
+  return (
+    <section id="faces" className="px-5 py-16">
+      <div className="mx-auto max-w-5xl">
+        <div className="mb-8 flex items-end justify-between gap-4">
+          <div>
+            <h2 className="text-[22px] font-semibold tracking-tight text-paper">
+              الوجوه
+            </h2>
+            <p className="mt-1 text-[13px] font-light text-mist">
+              {loading
+                ? "جاري التحميل"
+                : `${avatars.length} وجه جاهز للمحادثة`}
+            </p>
+          </div>
+          <button
+            onClick={onCreate}
+            className="shrink-0 rounded-lg border border-white/10 px-3.5 py-2 text-[12.5px] font-medium text-paper transition hover:border-champagne/40"
+          >
+            أضف وجهك
+          </button>
+        </div>
+
+        {!live && !loading && (
+          <p className="mb-7 rounded-xl border border-champagne/15 bg-champagne/[0.04] px-4 py-3 text-[12.5px] font-light leading-relaxed text-champagne/90">
+            وجوه تجريبية حالياً. أضف مفتاح المزوّد في متغيرات البيئة وتصير
+            وجوهاً حقيقية.
+          </p>
+        )}
+
+        {loading ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+              <div
+                key={i}
+                className="aspect-[3/4] animate-pulse rounded-2xl bg-ink-2"
+              />
+            ))}
+          </div>
+        ) : avatars.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-white/10 px-6 py-14 text-center text-[14px] font-light text-mist">
+            ما وصلت أي وجوه. حدّث الصفحة أو تحقق من اتصالك.
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {avatars.map((a) => (
+              <Face
+                key={a.id}
+                a={a}
+                onPick={() => onPick(a)}
+                onDelete={a.custom ? () => onDelete(a.id) : undefined}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Face({
+  a,
+  onPick,
+  onDelete,
+}: {
+  a: Avatar;
+  onPick: () => void;
+  onDelete?: () => void;
+}) {
+  const img = a.poses[0]?.image;
+
+  return (
+    <div className="group relative">
       <button
-        onClick={onOpen}
-        className="relative block w-full overflow-hidden rounded-2xl border border-gray-200 bg-white text-start transition hover:border-gray-300 hover:shadow-sm"
+        onClick={onPick}
+        className="block w-full overflow-hidden rounded-2xl bg-ink-2 text-start ring-1 ring-white/[0.06] transition hover:ring-champagne/35"
       >
         <div
-          className="aspect-[4/3] w-full bg-gray-100 bg-cover bg-center"
-          style={
-            cover
-              ? { backgroundImage: `url(${cover})` }
-              : { background: avatar.gradient }
-          }
+          className="aspect-[3/4] w-full bg-cover bg-center"
+          style={img ? { backgroundImage: `url(${img})` } : { background: a.gradient }}
         >
-          {!cover && (
+          {!img && (
             <div className="grid h-full place-items-center">
-              <span className="text-5xl font-black text-white/70">
-                {avatar.name.trim().charAt(0).toUpperCase()}
+              <span className="text-4xl font-light text-ink/50">
+                {a.name.trim().charAt(0).toUpperCase()}
               </span>
             </div>
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-2 px-4 py-3">
-          <span className="truncate text-[14.5px] font-bold text-gray-900">
-            {avatar.name}
-          </span>
-          <span className="shrink-0 rounded-full bg-gray-100 px-2.5 py-1 font-mono text-[11px] font-semibold text-gray-500">
-            {avatar.poses.length} {avatar.poses.length === 1 ? "pose" : "poses"}
-          </span>
+        <div className="px-3.5 py-3">
+          <p className="truncate text-[13.5px] font-medium text-paper">
+            {a.name}
+          </p>
+          {a.poses.length > 1 && (
+            <p className="mt-0.5 text-[11.5px] font-light text-mist">
+              {a.poses.length} أوضاع
+            </p>
+          )}
         </div>
       </button>
 
       {onDelete && (
         <button
           onClick={onDelete}
-          aria-label="حذف"
-          className="absolute end-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-black/45 text-white backdrop-blur transition hover:bg-black/70"
+          aria-label={`حذف ${a.name}`}
+          className="absolute end-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-ink/70 text-mist backdrop-blur transition hover:text-paper"
         >
-          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
@@ -304,31 +363,12 @@ function AvatarCard({
   );
 }
 
-function Empty({
-  custom,
-  onCreate,
-}: {
-  custom: boolean;
-  onCreate: () => void;
-}) {
+function Foot() {
   return (
-    <div className="rounded-2xl border border-dashed border-gray-300 px-6 py-14 text-center">
-      <p className="text-[15px] font-bold text-gray-900">
-        {custom ? "ما عندك أفاتارات خاصة" : "لا توجد أفاتارات"}
+    <footer className="border-t border-white/5 px-5 py-10">
+      <p className="mx-auto max-w-5xl text-[12px] font-light text-mist/60">
+        {BRAND.name} — تدرّب متى ما تبي، بدون حساب وبدون مقابل.
       </p>
-      <p className="mx-auto mt-1.5 max-w-xs text-[13px] leading-relaxed text-gray-500">
-        {custom
-          ? "أنشئ أفاتار بصورتك وصوتك وعدد الأوضاع اللي تبيه."
-          : "تحقق من اتصالك أو أعد تحميل الصفحة."}
-      </p>
-      {custom && (
-        <button
-          onClick={onCreate}
-          className="mt-4 rounded-xl bg-gray-900 px-5 py-2.5 text-[13.5px] font-bold text-white transition hover:bg-gray-800"
-        >
-          أنشئ أفاتار
-        </button>
-      )}
-    </div>
+    </footer>
   );
 }
