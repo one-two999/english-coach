@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { rateLimit, visitorKey } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,6 +24,10 @@ type Body = {
  * بدون AVATAR_API_KEY يعمل في وضع تجريبي كامل: الواجهة كلها حية،
  * والجلسة وهمية بدل البث.
  */
+/** حدود الاستخدام — عدّلها من هنا */
+const SESSIONS_PER_HOUR = 12;
+const SPEAKS_PER_MINUTE = 20;
+
 export async function POST(request: NextRequest) {
   let body: Body = {};
   try {
@@ -33,6 +38,27 @@ export async function POST(request: NextRequest) {
 
   const action = body.action ?? "start";
   const key = process.env.AVATAR_API_KEY;
+  const who = visitorKey(request);
+
+  // حماية من الإساءة: سقف لكل زائر
+  const gate =
+    action === "speak"
+      ? rateLimit(`speak:${who}`, SPEAKS_PER_MINUTE, 60_000)
+      : rateLimit(`start:${who}`, SESSIONS_PER_HOUR, 60 * 60_000);
+
+  if (!gate.ok) {
+    return NextResponse.json(
+      {
+        code: 4290,
+        message:
+          action === "speak"
+            ? "أرسلت رسائل كثيرة بسرعة. خذ نفَساً وأعد المحاولة."
+            : `وصلت الحد المسموح من الجلسات. جرّب بعد ${Math.ceil(gate.retryAfter / 60)} دقيقة.`,
+        data: { retryAfter: gate.retryAfter },
+      },
+      { status: 429, headers: { "Retry-After": String(gate.retryAfter) } }
+    );
+  }
 
   if (action === "speak") {
     const text = (body.text ?? "").trim();
