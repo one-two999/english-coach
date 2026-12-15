@@ -10,6 +10,10 @@ export const COACH_PROMPT = [
   "Never switch to Arabic. Never mention being an AI.",
 ].join(" ");
 
+/** أول جملة ينطقها الوجه عند فتح الجلسة */
+export const OPENING_TEXT =
+  "Hey, good to see you. I am here to practise English with you, so take your time. How is your day going?";
+
 let cached: string | null = null;
 let pending: Promise<string | null> | null = null;
 
@@ -32,6 +36,7 @@ export async function ensureContext(apiKey: string): Promise<string | null> {
         body: JSON.stringify({
           name: "English conversation coach",
           prompt: COACH_PROMPT,
+          opening_text: OPENING_TEXT,
         }),
       });
 
