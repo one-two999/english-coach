@@ -11,6 +11,7 @@ const SANDBOX_AVATAR = "dd73ea75-1218-4ef3-92ce-606d5f7fbc0a";
 type Body = {
   action?: "start" | "speak";
   topicId?: string;
+  level?: "beginner" | "intermediate" | "advanced";
   text?: string;
 };
 
@@ -99,7 +100,7 @@ export async function POST(request: NextRequest) {
   const avatarId = process.env.AVATAR_ID || SANDBOX_AVATAR;
 
   // بدون context يبقى الوجه صامتاً ولا يرد — ننشئه تلقائياً لكل موضوع
-  const contextId = await ensureContext(key, body.topicId);
+  const contextId = await ensureContext(key, body.topicId, body.level);
 
   const persona: Record<string, string> = {
     language: process.env.AVATAR_LANGUAGE || "en",

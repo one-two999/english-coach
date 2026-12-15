@@ -1,4 +1,4 @@
-import { TOPICS, topicById } from "./topics";
+import { TOPICS, topicById, promptFor, type LevelId } from "./topics";
 
 const API_URL = "https://api.liveavatar.com";
 
@@ -12,17 +12,20 @@ const pending = new Map<string, Promise<string | null>>();
  */
 export async function ensureContext(
   apiKey: string,
-  topicId?: string | null
+  topicId?: string | null,
+  level: LevelId = "intermediate"
 ): Promise<string | null> {
   const topic = topicById(topicId);
+  const key = `${topic.id}:${level}`;
 
   const fromEnv = process.env.AVATAR_CONTEXT_ID;
-  if (fromEnv && topic.id === TOPICS[0].id) return fromEnv;
+  if (fromEnv && topic.id === TOPICS[0].id && level === "intermediate")
+    return fromEnv;
 
-  const hit = cache.get(topic.id);
+  const hit = cache.get(key);
   if (hit) return hit;
 
-  const inFlight = pending.get(topic.id);
+  const inFlight = pending.get(key);
   if (inFlight) return inFlight;
 
   const job = (async () => {
@@ -31,8 +34,8 @@ export async function ensureContext(
         method: "POST",
         headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: `Alex — ${topic.id}`,
-          prompt: topic.prompt,
+          name: `Alex — ${key}`,
+          prompt: promptFor(topic, level),
           opening_text: topic.opening,
         }),
       });
@@ -44,17 +47,17 @@ export async function ensureContext(
         json?.data?.context_id ?? json?.data?.id ?? json?.context_id ?? json?.id;
 
       if (typeof id === "string" && id) {
-        cache.set(topic.id, id);
+        cache.set(key, id);
         return id;
       }
       return null;
     } catch {
       return null;
     } finally {
-      pending.delete(topic.id);
+      pending.delete(key);
     }
   })();
 
-  pending.set(topic.id, job);
+  pending.set(key, job);
   return job;
 }

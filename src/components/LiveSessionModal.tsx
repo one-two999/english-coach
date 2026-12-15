@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Modal, { ModalHead } from "./Modal";
-import type { Topic } from "@/lib/topics";
+import { LEVELS, type LevelId, type Topic } from "@/lib/topics";
 
 type Line = { who: "me" | "alex"; text: string };
+type Fix = { wrong: string; right: string; why: string };
 type State = "idle" | "connecting" | "live" | "demo";
 
 export default function LiveSessionModal({
@@ -26,6 +27,11 @@ export default function LiveSessionModal({
   const [speaking, setSpeaking] = useState(false);
   const [muted, setMuted] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [level, setLevel] = useState<LevelId>("intermediate");
+  const [fixes, setFixes] = useState<Fix[]>([]);
+  const [coachOn, setCoachOn] = useState(true);
+  const [tab, setTab] = useState<"talk" | "fixes">("talk");
+  const checkedRef = useRef<Set<string>>(new Set());
 
   const open = Boolean(topic);
   const running = state === "live" || state === "demo";
@@ -49,6 +55,9 @@ export default function LiveSessionModal({
     setError("");
     setSilent(false);
     setMuted(false);
+    setFixes([]);
+    setTab("talk");
+    checkedRef.current = new Set();
   }, []);
 
   useEffect(() => {
@@ -65,6 +74,24 @@ export default function LiveSessionModal({
       tickRef.current = null;
     };
   }, [running]);
+
+  const check = useCallback(async (sentence: string) => {
+    const k = sentence.trim().toLowerCase();
+    if (!k || checkedRef.current.has(k)) return;
+    checkedRef.current.add(k);
+    try {
+      const r = await fetch("/api/v1/coach", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sentence }),
+      });
+      const d = await r.json();
+      if (d?.disabled) return setCoachOn(false);
+      if (d?.fix) setFixes((p) => [d.fix as Fix, ...p].slice(0, 30));
+    } catch {
+      /* التصحيح كمالي */
+    }
+  }, []);
 
   const addLine = useCallback((who: "me" | "alex", t: string) => {
     const clean = t.trim();
@@ -85,7 +112,7 @@ export default function LiveSessionModal({
       const res = await fetch("/api/v1/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "start", topicId: topic.id }),
+        body: JSON.stringify({ action: "start", topicId: topic.id, level }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json?.message || "تعذّر فتح الجلسة");
@@ -115,9 +142,11 @@ export default function LiveSessionModal({
       });
       session.on(AgentEventsEnum.AVATAR_SPEAK_STARTED, () => setSpeaking(true));
       session.on(AgentEventsEnum.AVATAR_SPEAK_ENDED, () => setSpeaking(false));
-      session.on(AgentEventsEnum.USER_TRANSCRIPTION, (e: any) =>
-        addLine("me", String(e?.text ?? ""))
-      );
+      session.on(AgentEventsEnum.USER_TRANSCRIPTION, (e: any) => {
+        const t = String(e?.text ?? "");
+        addLine("me", t);
+        check(t);
+      });
       session.on(AgentEventsEnum.AVATAR_TRANSCRIPTION, (e: any) =>
         addLine("alex", String(e?.text ?? ""))
       );
@@ -145,6 +174,7 @@ export default function LiveSessionModal({
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json?.message || "تعذّر الإرسال");
+      check(t);
 
       if (sessionRef.current?.repeat) {
         setSpeaking(true);
@@ -225,13 +255,39 @@ export default function LiveSessionModal({
         </div>
 
         {!running ? (
-          <button
-            onClick={start}
-            disabled={state === "connecting"}
-            className="w-full rounded-xl bg-champagne py-3.5 text-[14.5px] font-semibold text-ink transition hover:bg-[#f0d6b4] disabled:opacity-40"
-          >
-            {state === "connecting" ? "جاري الاتصال…" : "ابدأ الجلسة"}
-          </button>
+          <>
+            <div>
+              <p className="mb-2.5 text-[12.5px] font-light text-mist">مستواك</p>
+              <div className="flex gap-2">
+                {LEVELS.map((l) => (
+                  <button
+                    key={l.id}
+                    onClick={() => setLevel(l.id)}
+                    title={l.note}
+                    className={
+                      "flex-1 rounded-xl border px-3 py-2.5 text-[13px] transition " +
+                      (level === l.id
+                        ? "border-champagne/50 bg-champagne/10 font-medium text-champagne"
+                        : "border-white/10 font-light text-mist hover:text-paper")
+                    }
+                  >
+                    {l.label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-[11.5px] font-light text-mist/70">
+                {LEVELS.find((l) => l.id === level)?.note}
+              </p>
+            </div>
+
+            <button
+              onClick={start}
+              disabled={state === "connecting"}
+              className="w-full rounded-xl bg-champagne py-3.5 text-[14.5px] font-semibold text-ink transition hover:bg-[#f0d6b4] disabled:opacity-40"
+            >
+              {state === "connecting" ? "جاري الاتصال…" : "ابدأ الجلسة"}
+            </button>
+          </>
         ) : (
           <div className="flex gap-2">
             <button
@@ -246,6 +302,26 @@ export default function LiveSessionModal({
             >
               إنهاء
             </button>
+          </div>
+        )}
+
+        {running && (
+          <div>
+            <p className="mb-2 text-[11.5px] font-light text-mist/70">
+              ما تدري وش تقول؟ جرّب وحدة من هذي
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {topic.starters.map((x) => (
+                <button
+                  key={x}
+                  dir="ltr"
+                  onClick={() => setText(x)}
+                  className="rounded-lg border border-white/10 px-3 py-1.5 text-[12px] font-light text-mist transition hover:border-champagne/40 hover:text-paper"
+                >
+                  {x}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -280,22 +356,87 @@ export default function LiveSessionModal({
           </p>
         )}
 
-        {lines.length > 0 && (
-          <div className="thin max-h-48 space-y-2 overflow-y-auto rounded-2xl bg-ink/60 p-3 ring-1 ring-white/[0.05]">
-            {lines.map((l, i) => (
-              <div
-                key={i}
-                dir="ltr"
+        {(lines.length > 0 || fixes.length > 0) && (
+          <div>
+            <div className="mb-2.5 flex gap-4 border-b border-white/[0.06]">
+              <button
+                onClick={() => setTab("talk")}
                 className={
-                  "max-w-[88%] rounded-xl px-3 py-2 text-[13.5px] font-light leading-relaxed " +
-                  (l.who === "me"
-                    ? "ms-auto bg-champagne/90 text-ink"
-                    : "me-auto bg-ink-3 text-paper")
+                  "-mb-px border-b-2 pb-2 text-[12.5px] transition " +
+                  (tab === "talk"
+                    ? "border-champagne font-medium text-paper"
+                    : "border-transparent font-light text-mist")
                 }
               >
-                {l.text}
+                المحادثة
+              </button>
+              {coachOn && (
+                <button
+                  onClick={() => setTab("fixes")}
+                  className={
+                    "-mb-px border-b-2 pb-2 text-[12.5px] transition " +
+                    (tab === "fixes"
+                      ? "border-champagne font-medium text-paper"
+                      : "border-transparent font-light text-mist")
+                  }
+                >
+                  تصحيحاتك{fixes.length > 0 ? ` (${fixes.length})` : ""}
+                </button>
+              )}
+            </div>
+
+            {tab === "talk" ? (
+              <div className="thin max-h-48 space-y-2 overflow-y-auto rounded-2xl bg-ink/60 p-3 ring-1 ring-white/[0.05]">
+                {lines.length === 0 ? (
+                  <p className="p-2 text-[12.5px] font-light text-mist/70">
+                    كلامك وكلام أليكس بيظهر هنا.
+                  </p>
+                ) : (
+                  lines.map((l, i) => (
+                    <div
+                      key={i}
+                      dir="ltr"
+                      className={
+                        "max-w-[88%] rounded-xl px-3 py-2 text-[13.5px] font-light leading-relaxed " +
+                        (l.who === "me"
+                          ? "ms-auto bg-champagne/90 text-ink"
+                          : "me-auto bg-ink-3 text-paper")
+                      }
+                    >
+                      {l.text}
+                    </div>
+                  ))
+                )}
               </div>
-            ))}
+            ) : (
+              <div className="thin max-h-48 space-y-2.5 overflow-y-auto rounded-2xl bg-ink/60 p-3 ring-1 ring-white/[0.05]">
+                {fixes.length === 0 ? (
+                  <p className="p-2 text-[12.5px] font-light leading-relaxed text-mist/70">
+                    لين الحين ما فيه أخطاء — كمّل كلام وأي غلطة بتظهر هنا
+                    بالصح والسبب.
+                  </p>
+                ) : (
+                  fixes.map((f, i) => (
+                    <div
+                      key={i}
+                      className="rounded-xl border-s-2 border-champagne/60 bg-white/[0.02] px-3 py-2.5"
+                    >
+                      <p dir="ltr" className="text-[12.5px] font-light text-red-300/80 line-through">
+                        {f.wrong}
+                      </p>
+                      <p dir="ltr" className="mt-1 text-[13.5px] font-medium text-champagne">
+                        {f.right}
+                      </p>
+                      {f.why && (
+                        <p className="mt-1.5 text-[12px] font-light leading-[1.8] text-mist">
+                          {f.why}
+                        </p>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
