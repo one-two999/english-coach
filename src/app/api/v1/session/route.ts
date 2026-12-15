@@ -10,8 +10,7 @@ const SANDBOX_AVATAR = "dd73ea75-1218-4ef3-92ce-606d5f7fbc0a";
 
 type Body = {
   action?: "start" | "speak";
-  avatarId?: string;
-  poseId?: string;
+  topicId?: string;
   text?: string;
 };
 
@@ -90,18 +89,17 @@ export async function POST(request: NextRequest) {
       data: {
         demo: true,
         sessionToken: null,
-        avatarId: body.avatarId ?? null,
-        poseId: body.poseId ?? null,
+        topicId: body.topicId ?? null,
         note: "وضع تجريبي: أضف AVATAR_API_KEY لتشغيل البث الحي.",
       },
     });
   }
 
   const sandbox = process.env.AVATAR_SANDBOX !== "false";
-  const avatarId = sandbox ? SANDBOX_AVATAR : body.avatarId || SANDBOX_AVATAR;
+  const avatarId = process.env.AVATAR_ID || SANDBOX_AVATAR;
 
-  // بدون context يبقى الأفاتار صامتاً ولا يرد — ننشئه تلقائياً
-  const contextId = await ensureContext(key);
+  // بدون context يبقى الوجه صامتاً ولا يرد — ننشئه تلقائياً لكل موضوع
+  const contextId = await ensureContext(key, body.topicId);
 
   const persona: Record<string, string> = {
     language: process.env.AVATAR_LANGUAGE || "en",
@@ -155,7 +153,6 @@ export async function POST(request: NextRequest) {
         sessionToken,
         sessionId: parsed?.data?.session_id ?? null,
         sandbox,
-        avatarId,
         hasContext: Boolean(contextId),
       },
     });

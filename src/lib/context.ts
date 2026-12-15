@@ -1,42 +1,39 @@
+import { TOPICS, topicById } from "./topics";
+
 const API_URL = "https://api.liveavatar.com";
 
-/** شخصية المدرب — عدّلها وينعكس على كل جلسة جديدة */
-export const COACH_PROMPT = [
-  "You are a warm, patient English conversation partner for an Arabic-speaking learner.",
-  "Speak simple, natural spoken English — short sentences, everyday words.",
-  "React to what the learner says, then ask ONE short follow-up question so the conversation keeps going.",
-  "Keep every reply under 40 words.",
-  "If they make a clear grammar mistake, say their sentence back correctly in a natural way, then continue — never lecture.",
-  "Never switch to Arabic. Never mention being an AI.",
-].join(" ");
-
-/** أول جملة ينطقها الوجه عند فتح الجلسة */
-export const OPENING_TEXT =
-  "Hey, good to see you. I am here to practise English with you, so take your time. How is your day going?";
-
-let cached: string | null = null;
-let pending: Promise<string | null> | null = null;
+/** context_id لكل موضوع، يُنشأ مرة ويُعاد استخدامه */
+const cache = new Map<string, string>();
+const pending = new Map<string, Promise<string | null>>();
 
 /**
- * يرجّع context_id صالحاً.
- * بدون context يدخل الأفاتار وضعاً مقيّداً ولا يرد على المستخدم،
- * فننشئ واحداً تلقائياً أول مرة ونعيد استخدامه.
+ * بدون context يدخل الوجه وضعاً مقيّداً: يبث فيديو ولا يرد إطلاقاً.
+ * فننشئ واحداً لكل موضوع أول مرة ونخزّنه.
  */
-export async function ensureContext(apiKey: string): Promise<string | null> {
-  const fromEnv = process.env.AVATAR_CONTEXT_ID;
-  if (fromEnv) return fromEnv;
-  if (cached) return cached;
-  if (pending) return pending;
+export async function ensureContext(
+  apiKey: string,
+  topicId?: string | null
+): Promise<string | null> {
+  const topic = topicById(topicId);
 
-  pending = (async () => {
+  const fromEnv = process.env.AVATAR_CONTEXT_ID;
+  if (fromEnv && topic.id === TOPICS[0].id) return fromEnv;
+
+  const hit = cache.get(topic.id);
+  if (hit) return hit;
+
+  const inFlight = pending.get(topic.id);
+  if (inFlight) return inFlight;
+
+  const job = (async () => {
     try {
       const res = await fetch(`${API_URL}/v1/contexts`, {
         method: "POST",
         headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: "English conversation coach",
-          prompt: COACH_PROMPT,
-          opening_text: OPENING_TEXT,
+          name: `Alex — ${topic.id}`,
+          prompt: topic.prompt,
+          opening_text: topic.opening,
         }),
       });
 
@@ -44,22 +41,20 @@ export async function ensureContext(apiKey: string): Promise<string | null> {
 
       const json = await res.json();
       const id =
-        json?.data?.context_id ??
-        json?.data?.id ??
-        json?.context_id ??
-        json?.id;
+        json?.data?.context_id ?? json?.data?.id ?? json?.context_id ?? json?.id;
 
       if (typeof id === "string" && id) {
-        cached = id;
+        cache.set(topic.id, id);
         return id;
       }
       return null;
     } catch {
       return null;
     } finally {
-      pending = null;
+      pending.delete(topic.id);
     }
   })();
 
-  return pending;
+  pending.set(topic.id, job);
+  return job;
 }

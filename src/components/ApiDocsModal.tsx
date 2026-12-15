@@ -21,7 +21,7 @@ export default function ApiDocsModal({
       .then((d) =>
         setJson(
           JSON.stringify(
-            { ...d, data: { ...d.data, avatars: (d.data?.avatars ?? []).slice(0, 2) } },
+            { ...d, data: { ...d.data, avatars: (d.data?.avatars ?? []).slice(0, 1) } },
             null,
             2
           )

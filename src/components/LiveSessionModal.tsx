@@ -2,36 +2,34 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Modal, { ModalHead } from "./Modal";
-import type { Avatar } from "@/lib/types";
+import type { Topic } from "@/lib/topics";
 
-type Line = { who: "me" | "avatar"; text: string };
+type Line = { who: "me" | "alex"; text: string };
+type State = "idle" | "connecting" | "live" | "demo";
 
 export default function LiveSessionModal({
-  avatar,
+  topic,
   onClose,
 }: {
-  avatar: Avatar | null;
+  topic: Topic | null;
   onClose: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const sessionRef = useRef<any>(null);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const [pose, setPose] = useState(0);
-  const [state, setState] = useState<"idle" | "connecting" | "live" | "demo">("idle");
-  const [demo, setDemo] = useState(false);
+  const [state, setState] = useState<State>("idle");
   const [error, setError] = useState("");
+  const [silent, setSilent] = useState(false);
   const [text, setText] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
   const [speaking, setSpeaking] = useState(false);
   const [muted, setMuted] = useState(false);
   const [seconds, setSeconds] = useState(0);
-  const [silent, setSilent] = useState(false);
-  const [sandboxFace, setSandboxFace] = useState(false);
 
-  const open = Boolean(avatar);
+  const open = Boolean(topic);
+  const running = state === "live" || state === "demo";
 
-  /* ---------- إنهاء الجلسة وتنظيف كل شيء ---------- */
   const teardown = useCallback(async () => {
     if (tickRef.current) {
       clearInterval(tickRef.current);
@@ -49,7 +47,8 @@ export default function LiveSessionModal({
     setLines([]);
     setText("");
     setError("");
-    setPose(0);
+    setSilent(false);
+    setMuted(false);
   }, []);
 
   useEffect(() => {
@@ -58,19 +57,27 @@ export default function LiveSessionModal({
 
   useEffect(() => () => void teardown(), [teardown]);
 
-  /* ---------- عدّاد الدقائق ---------- */
   useEffect(() => {
-    if (state !== "live" && state !== "demo") return;
+    if (!running) return;
     tickRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => {
       if (tickRef.current) clearInterval(tickRef.current);
       tickRef.current = null;
     };
-  }, [state]);
+  }, [running]);
 
-  /* ---------- بدء الجلسة ---------- */
+  const addLine = useCallback((who: "me" | "alex", t: string) => {
+    const clean = t.trim();
+    if (!clean) return;
+    setLines((p) => {
+      const last = p[p.length - 1];
+      if (last && last.who === who && last.text === clean) return p;
+      return [...p, { who, text: clean }].slice(-40);
+    });
+  }, []);
+
   async function start() {
-    if (!avatar) return;
+    if (!topic) return;
     setError("");
     setState("connecting");
 
@@ -78,20 +85,14 @@ export default function LiveSessionModal({
       const res = await fetch("/api/v1/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "start",
-          avatarId: avatar.id,
-          poseId: avatar.poses[pose]?.id,
-        }),
+        body: JSON.stringify({ action: "start", topicId: topic.id }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json?.message || "تعذّر فتح الجلسة");
 
       setSilent(json.data?.hasContext === false);
-      setSandboxFace(json.data?.sandbox === true);
 
       if (json.data?.demo || !json.data?.sessionToken) {
-        setDemo(true);
         setState("demo");
         return;
       }
@@ -115,15 +116,14 @@ export default function LiveSessionModal({
       session.on(AgentEventsEnum.AVATAR_SPEAK_STARTED, () => setSpeaking(true));
       session.on(AgentEventsEnum.AVATAR_SPEAK_ENDED, () => setSpeaking(false));
       session.on(AgentEventsEnum.USER_TRANSCRIPTION, (e: any) =>
-        setLines((p) => [...p, { who: "me", text: String(e?.text ?? "") }])
+        addLine("me", String(e?.text ?? ""))
       );
       session.on(AgentEventsEnum.AVATAR_TRANSCRIPTION, (e: any) =>
-        setLines((p) => [...p, { who: "avatar", text: String(e?.text ?? "") }])
+        addLine("alex", String(e?.text ?? ""))
       );
 
       await session.start();
       if (videoRef.current) session.attach(videoRef.current);
-      setDemo(false);
       setState("live");
     } catch (e) {
       setError((e as Error).message || "فشل الاتصال");
@@ -131,12 +131,10 @@ export default function LiveSessionModal({
     }
   }
 
-  /* ---------- إنطاق نص ---------- */
   async function speak() {
     const t = text.trim();
-    if (!t) return;
-
-    setLines((p) => [...p, { who: "me", text: t }]);
+    if (!t || !running) return;
+    addLine("me", t);
     setText("");
 
     try {
@@ -152,11 +150,6 @@ export default function LiveSessionModal({
         setSpeaking(true);
         await sessionRef.current.repeat(t);
         setSpeaking(false);
-      } else {
-        // وضع تجريبي: نحاكي النطق
-        setSpeaking(true);
-        setLines((p) => [...p, { who: "avatar", text: t }]);
-        setTimeout(() => setSpeaking(false), Math.min(4000, 400 + t.length * 55));
       }
     } catch (e) {
       setError((e as Error).message);
@@ -166,10 +159,7 @@ export default function LiveSessionModal({
 
   async function toggleMic() {
     const vc = sessionRef.current?.voiceChat;
-    if (!vc) {
-      setMuted((m) => !m);
-      return;
-    }
+    if (!vc) return setMuted((m) => !m);
     try {
       muted ? await vc.unmute() : await vc.mute();
       setMuted((m) => !m);
@@ -178,73 +168,44 @@ export default function LiveSessionModal({
     }
   }
 
-  if (!avatar) return null;
+  if (!topic) return null;
 
   const mm = String(Math.floor(seconds / 60)).padStart(2, "0");
   const ss = String(seconds % 60).padStart(2, "0");
-  const running = state === "live" || state === "demo";
-  const poseImg = avatar.poses[pose]?.image;
 
   return (
     <Modal open={open} onClose={onClose} wide>
-      <ModalHead
-        title={avatar.name}
-        sub={
-          avatar.poses.length > 1
-            ? `${avatar.poses.length} أوضاع`
-            : "جلسة صوتية مباشرة"
-        }
-        onClose={onClose}
-      />
+      <ModalHead title={topic.label} sub={topic.blurb} onClose={onClose} />
 
       <div className="space-y-4 px-5 py-5">
-        {/* ---- شاشة البث ---- */}
-        <div
-          className="relative aspect-video w-full overflow-hidden rounded-2xl bg-ink ring-1 ring-white/[0.06]"
-          style={
-            !running || demo
-              ? poseImg
-                ? { backgroundImage: `url(${poseImg})`, backgroundSize: "cover", backgroundPosition: "center" }
-                : { background: avatar.gradient }
-              : undefined
-          }
-        >
+        <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-ink ring-1 ring-white/[0.06]">
           <video
             ref={videoRef}
             autoPlay
             playsInline
-            className={
-              "h-full w-full object-cover " +
-              (state === "live" && !demo ? "block" : "hidden")
-            }
+            className={"h-full w-full object-cover " + (state === "live" ? "block" : "hidden")}
           />
 
           {running && (
-            <span className="absolute start-3 top-3 flex items-center gap-1.5 rounded-full bg-ink/70 px-2.5 py-1 text-[10.5px] font-medium text-paper backdrop-blur">
-              <span
-                className={
-                  "h-1.5 w-1.5 rounded-full " +
-                  (demo ? "bg-champagne/60" : "bg-champagne")
-                }
-              />
-              {demo ? "تجريبي" : "مباشر"}
-            </span>
+            <>
+              <span className="absolute start-3 top-3 flex items-center gap-1.5 rounded-full bg-ink/70 px-2.5 py-1 text-[10.5px] font-medium text-paper backdrop-blur">
+                <span className="h-1.5 w-1.5 rounded-full bg-champagne" />
+                مباشر
+              </span>
+              <span className="absolute end-3 top-3 rounded-full bg-ink/70 px-2.5 py-1 text-[10.5px] font-light text-mist backdrop-blur">
+                {mm}:{ss}
+              </span>
+            </>
           )}
 
-          {running && (
-            <span className="absolute end-3 top-3 rounded-full bg-ink/70 px-2.5 py-1 text-[10.5px] font-light text-mist backdrop-blur">
-              {mm}:{ss}
-            </span>
-          )}
-
-          {!running && (
-            <div className="absolute inset-0 grid place-items-center bg-ink/55 p-6 text-center">
+          {state !== "live" && (
+            <div className="absolute inset-0 grid place-items-center p-6 text-center">
               <div>
                 <p className="text-[15px] font-medium text-paper">
-                  {state === "connecting" ? "جاري فتح الجلسة…" : "جاهز للبدء"}
+                  {state === "connecting" ? "جاري فتح الجلسة…" : "جاهز تبدأ؟"}
                 </p>
-                <p className="mt-1.5 text-[12.5px] font-light text-mist">
-                  اضغط «ابدأ الجلسة» ثم اكتب أو تكلم
+                <p className="mt-1.5 text-[12.5px] font-light leading-relaxed text-mist">
+                  اضغط ابدأ واسمح بالميكروفون، وبيحييك أليكس أول ما يجهز.
                 </p>
               </div>
             </div>
@@ -256,37 +217,13 @@ export default function LiveSessionModal({
                 <span
                   key={i}
                   className="w-1 animate-pulse rounded-full bg-champagne"
-                  style={{
-                    height: 6 + ((i * 7) % 14),
-                    animationDelay: `${i * 120}ms`,
-                  }}
+                  style={{ height: 6 + ((i * 7) % 14), animationDelay: `${i * 120}ms` }}
                 />
               ))}
             </div>
           )}
         </div>
 
-        {/* ---- اختيار الوضع ---- */}
-        {avatar.poses.length > 1 && (
-          <div className="flex items-center gap-2">
-            <label className="shrink-0 text-[12.5px] font-light text-mist">
-              الوضع
-            </label>
-            <select
-              value={pose}
-              onChange={(e) => setPose(Number(e.target.value))}
-              className="flex-1 rounded-xl border border-white/10 bg-ink-3 px-3 py-2.5 text-[13.5px] font-light text-paper outline-none focus:border-champagne/40"
-            >
-              {avatar.poses.map((p, i) => (
-                <option key={p.id} value={i}>
-                  Pose #{i + 1} — {p.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {/* ---- أزرار الجلسة ---- */}
         {!running ? (
           <button
             onClick={start}
@@ -312,13 +249,12 @@ export default function LiveSessionModal({
           </div>
         )}
 
-        {/* ---- إدخال النص ---- */}
         <div className="flex gap-2">
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && running && speak()}
-            placeholder="اكتب نصاً عربي أو إنجليزي…"
+            onKeyDown={(e) => e.key === "Enter" && speak()}
+            placeholder="أو اكتب بدل ما تتكلم…"
             disabled={!running}
             className="min-w-0 flex-1 rounded-xl border border-white/10 bg-ink-3 px-3.5 py-2.5 text-[14px] font-light text-paper outline-none transition placeholder:text-mist/50 focus:border-champagne/40 disabled:opacity-50"
           />
@@ -327,7 +263,7 @@ export default function LiveSessionModal({
             disabled={!running || !text.trim()}
             className="shrink-0 rounded-xl bg-champagne px-5 py-2.5 text-[13.5px] font-semibold text-ink transition hover:bg-[#f0d6b4] disabled:opacity-30"
           >
-            Speak
+            انطق
           </button>
         </div>
 
@@ -337,38 +273,21 @@ export default function LiveSessionModal({
           </p>
         )}
 
-        {sandboxFace && running && (
-          <p className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-2.5 text-[12px] font-light leading-relaxed text-mist">
-            الوجه الظاهر هو وجه التجربة المجاني، مو الوجه اللي اخترته — عشان
-            الجلسات تبقى بدون تكلفة. الصوت والمحادثة شغّالة عادي.
-          </p>
-        )}
-
-        {silent && running && !demo && (
+        {silent && running && (
           <p className="rounded-xl border border-champagne/15 bg-champagne/[0.04] px-3.5 py-2.5 text-[12px] font-light leading-relaxed text-champagne/90">
-            الوجه يبث لكنه بدون شخصية تحاوره، فما بيرد عليك. تعذّر إنشاء
-            الـ context تلقائياً — أنشئه من لوحة المزوّد وضع معرّفه في
-            المتغير <span className="text-champagne">AVATAR_CONTEXT_ID</span>.
+            الوجه يبث لكنه بدون شخصية تحاوره. تعذّر تجهيز الموضوع — جرّب
+            موضوعاً آخر أو أعد فتح الجلسة.
           </p>
         )}
 
-        {demo && running && (
-          <p className="rounded-xl border border-champagne/15 bg-champagne/[0.04] px-3.5 py-2.5 text-[12px] font-light leading-relaxed text-champagne/90">
-            وضع تجريبي — الواجهة كاملة بدون بث حقيقي. أضف{" "}
-            <span className="text-champagne">AVATAR_API_KEY</span> في
-            Vercel ويتحول لوجه حي.
-          </p>
-        )}
-
-        {/* ---- سجل المحادثة ---- */}
         {lines.length > 0 && (
           <div className="thin max-h-48 space-y-2 overflow-y-auto rounded-2xl bg-ink/60 p-3 ring-1 ring-white/[0.05]">
             {lines.map((l, i) => (
               <div
                 key={i}
-                dir="auto"
+                dir="ltr"
                 className={
-                  "max-w-[88%] rounded-xl px-3 py-2 text-[13.5px] leading-relaxed " +
+                  "max-w-[88%] rounded-xl px-3 py-2 text-[13.5px] font-light leading-relaxed " +
                   (l.who === "me"
                     ? "ms-auto bg-champagne/90 text-ink"
                     : "me-auto bg-ink-3 text-paper")
