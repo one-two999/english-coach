@@ -1,4 +1,4 @@
-import { TOPICS, topicById, promptFor, type LevelId } from "./topics";
+import { TOPICS, topicById } from "./topics";
 
 const API_URL = "https://api.liveavatar.com";
 
@@ -12,15 +12,13 @@ const pending = new Map<string, Promise<string | null>>();
  */
 export async function ensureContext(
   apiKey: string,
-  topicId?: string | null,
-  level: LevelId = "intermediate"
+  topicId?: string | null
 ): Promise<string | null> {
   const topic = topicById(topicId);
-  const key = `${topic.id}:${level}`;
+  const key = topic.id;
 
   const fromEnv = process.env.AVATAR_CONTEXT_ID;
-  if (fromEnv && topic.id === TOPICS[0].id && level === "intermediate")
-    return fromEnv;
+  if (fromEnv && topic.id === TOPICS[0].id) return fromEnv;
 
   const hit = cache.get(key);
   if (hit) return hit;
@@ -35,7 +33,7 @@ export async function ensureContext(
         headers: { "X-API-KEY": apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({
           name: `Alex — ${key}`,
-          prompt: promptFor(topic, level),
+          prompt: topic.prompt,
           opening_text: topic.opening,
         }),
       });
