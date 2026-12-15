@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { TOPICS } from "@/lib/topics";
+import { ensureContext } from "@/lib/context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,10 +39,26 @@ export async function GET(req: NextRequest) {
       }),
     });
     out.createStatus = r.status;
-    out.createBody = (await r.text()).slice(0, 600);
+    const txt = await r.text();
+    try {
+      const j = JSON.parse(txt);
+      out.createTopKeys = Object.keys(j);
+      out.createDataKeys = j?.data && typeof j.data === "object" ? Object.keys(j.data) : null;
+      out.idCandidates = {
+        data_context_id: j?.data?.context_id ?? null,
+        data_id: j?.data?.id ?? null,
+        context_id: j?.context_id ?? null,
+        id: j?.id ?? null,
+      };
+    } catch {
+      out.createBody = txt.slice(0, 400);
+    }
   } catch (e) {
     out.createErr = (e as Error).message;
   }
+
+  out.ensureContextResult = await ensureContext(key, "daily");
+  out.envContextId = process.env.AVATAR_CONTEXT_ID ?? null;
 
   return NextResponse.json(out);
 }
