@@ -1,0 +1,32 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background: #f6f7f9;
+  color: #0f1115;
+}
+
+/* شريط تمرير رفيع داخل النوافذ */
+.thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.thin::-webkit-scrollbar-thumb {
+  background: #d4d7dd;
+  border-radius: 99px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

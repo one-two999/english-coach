@@ -1,0 +1,131 @@
+import { NextRequest, NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const API_URL = "https://api.liveavatar.com";
+const SANDBOX_AVATAR = "dd73ea75-1218-4ef3-92ce-606d5f7fbc0a";
+
+type Body = {
+  action?: "start" | "speak";
+  avatarId?: string;
+  poseId?: string;
+  text?: string;
+};
+
+/**
+ * POST /api/v1/session
+ *
+ * action=start  -> ينشئ جلسة بث ويرجّع session token.
+ * action=speak  -> ينطق نصاً. في وضع البث الحقيقي ينفّذه المتصفح
+ *                  عبر الـ SDK، فهنا نتحقق فقط ونرجّع تأكيداً.
+ *
+ * بدون AVATAR_API_KEY يعمل في وضع تجريبي كامل: الواجهة كلها حية،
+ * والجلسة وهمية بدل البث.
+ */
+export async function POST(request: NextRequest) {
+  let body: Body = {};
+  try {
+    body = (await request.json()) as Body;
+  } catch {
+    /* جسم فارغ */
+  }
+
+  const action = body.action ?? "start";
+  const key = process.env.AVATAR_API_KEY;
+
+  if (action === "speak") {
+    const text = (body.text ?? "").trim();
+    if (!text) {
+      return NextResponse.json(
+        { code: 4000, message: "النص فارغ", data: null },
+        { status: 400 }
+      );
+    }
+    if (text.length > 1000) {
+      return NextResponse.json(
+        { code: 4001, message: "النص طويل جداً (الحد 1000 حرف)", data: null },
+        { status: 400 }
+      );
+    }
+    return NextResponse.json({
+      code: 1000,
+      message: "ok",
+      data: { accepted: true, text, demo: !key },
+    });
+  }
+
+  // ---- start ----
+  if (!key) {
+    return NextResponse.json({
+      code: 1000,
+      message: "demo",
+      data: {
+        demo: true,
+        sessionToken: null,
+        avatarId: body.avatarId ?? null,
+        poseId: body.poseId ?? null,
+        note: "وضع تجريبي: أضف AVATAR_API_KEY لتشغيل البث الحي.",
+      },
+    });
+  }
+
+  const sandbox = process.env.AVATAR_SANDBOX !== "false";
+  const avatarId = sandbox ? SANDBOX_AVATAR : body.avatarId || SANDBOX_AVATAR;
+
+  try {
+    const res = await fetch(`${API_URL}/v1/sessions/token`, {
+      method: "POST",
+      headers: { "X-API-KEY": key, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "FULL",
+        avatar_id: avatarId,
+        avatar_persona: { language: process.env.AVATAR_LANGUAGE || "en" },
+        is_sandbox: sandbox,
+      }),
+    });
+
+    const text = await res.text();
+
+    if (!res.ok) {
+      let message = text || "تعذّر فتح الجلسة";
+      try {
+        const p = JSON.parse(text);
+        message = p?.data?.[0]?.message || p?.error || p?.message || message;
+      } catch {
+        /* ليس JSON */
+      }
+      return NextResponse.json(
+        { code: res.status, message, data: null },
+        { status: res.status }
+      );
+    }
+
+    const parsed = JSON.parse(text);
+    const sessionToken = parsed?.data?.session_token;
+
+    if (!sessionToken) {
+      return NextResponse.json(
+        { code: 5000, message: "لم يصل session_token", data: null },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      code: 1000,
+      message: "ok",
+      data: {
+        demo: false,
+        sessionToken,
+        sessionId: parsed?.data?.session_id ?? null,
+        sandbox,
+        avatarId,
+      },
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { code: 5000, message: (err as Error).message, data: null },
+      { status: 500 }
+    );
+  }
+}
