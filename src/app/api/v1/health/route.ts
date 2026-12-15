@@ -35,7 +35,24 @@ export async function GET() {
     });
     const body = await r.text();
     out.avatarsStatus = r.status;
-    out.avatarsBody = body.slice(0, 300);
+    try {
+      const j = JSON.parse(body);
+      out.topKeys = Object.keys(j);
+      const d = j?.data;
+      out.dataIsArray = Array.isArray(d);
+      out.dataKeys = d && !Array.isArray(d) ? Object.keys(d) : null;
+      const arr = Array.isArray(d)
+        ? d
+        : Object.values(d ?? {}).find((v) => Array.isArray(v));
+      out.arrayLength = Array.isArray(arr) ? arr.length : null;
+      out.firstItemKeys =
+        Array.isArray(arr) && arr[0] && typeof arr[0] === "object"
+          ? Object.keys(arr[0] as object)
+          : null;
+      out.firstItem = Array.isArray(arr) ? JSON.stringify(arr[0]).slice(0, 400) : null;
+    } catch {
+      out.avatarsBody = body.slice(0, 300);
+    }
   } catch (e) {
     out.avatarsError = (e as Error).message;
   }
