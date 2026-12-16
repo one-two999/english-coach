@@ -81,6 +81,20 @@ export default function LiveSessionModal({
     };
   }, [running]);
 
+  /** يعيد تشغيل الفيديو ويرفع صوته — الآيفون يكتمه عند فتح الميكروفون */
+  const revive = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    try {
+      v.muted = false;
+      v.volume = 1;
+      const p = v.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch {
+      /* تجاهل */
+    }
+  }, []);
+
   async function start() {
     if (!topic) return;
     setError("");
@@ -122,7 +136,10 @@ export default function LiveSessionModal({
       sessionRef.current = session;
 
       session.on(SessionEvent.SESSION_STREAM_READY, () => {
-        if (videoRef.current) session.attach(videoRef.current);
+        if (videoRef.current) {
+          session.attach(videoRef.current);
+          revive();
+        }
         setState("live");
       });
       session.on(SessionEvent.SESSION_STATE_CHANGED, (s: any) => {
@@ -140,6 +157,11 @@ export default function LiveSessionModal({
       await session.start();
       if (videoRef.current) session.attach(videoRef.current);
       setState("live");
+
+      // الآيفون يوقف التشغيل ويخفض الصوت لحظة فتح الميكروفون،
+      // فنعيد تشغيله عدة مرات بعد أن يستقر وضع الصوت.
+      revive();
+      [400, 1200, 2500].forEach((ms) => setTimeout(revive, ms));
     } catch (e) {
       setError((e as Error).message || "فشل الاتصال");
       setState("idle");
@@ -227,6 +249,15 @@ export default function LiveSessionModal({
             </div>
           )}
         </div>
+
+        {running && (
+          <button
+            onClick={revive}
+            className="w-full rounded-xl border border-white/10 py-2.5 text-[12.5px] font-medium text-mist transition hover:border-champagne/40 hover:text-paper"
+          >
+            ما تسمع صوته؟ اضغط هنا
+          </button>
+        )}
 
         {running && (
           <div className="flex items-center gap-2 rounded-xl bg-white/[0.03] px-3.5 py-2.5">
