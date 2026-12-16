@@ -158,10 +158,15 @@ function Topics({ onPick }: { onPick: (t: Topic) => void }) {
 function Foot({ onDocs }: { onDocs: () => void }) {
   return (
     <footer className="border-t border-white/5 px-5 py-10">
-      <div className="mx-auto flex max-w-4xl items-center justify-between gap-4">
-        <p className="text-[12px] font-light text-mist/60">
-          {BRAND.name} — تدرّب متى ما تبي، بدون حساب وبدون مقابل.
-        </p>
+      <div className="mx-auto flex max-w-4xl items-start justify-between gap-4">
+        <div className="space-y-1.5">
+          <p className="text-[12px] font-light text-mist/60">
+            {BRAND.name} — تدرّب متى ما تبي، بدون حساب وبدون مقابل.
+          </p>
+          <p className="text-[12px] font-light text-mist/45">
+            تطوير وبرمجة <span className="text-champagne/70">Sami</span>
+          </p>
+        </div>
         <button
           onClick={onDocs}
           className="shrink-0 text-[12px] font-light text-mist/60 transition hover:text-mist"
