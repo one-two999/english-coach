@@ -2,40 +2,58 @@
 
 import { useEffect, useState } from "react";
 
+const SEEN = "tklm.counted";
+const LAST = "tklm.lastCount";
+
 /**
  * عدّاد الزوّار الظاهر في الصفحة.
  *
- * الزائر يُحسب مرة واحدة فقط: نعلّم في جهازه إننا عددناه، فالرجوع
- * للموقع ما يزيد الرقم. والعدّاد ما يظهر إلا بعد ما يوصل رقمه، عشان
- * ما يومض صفر أول ما تفتح الصفحة.
+ * بدون مخزن دائم يصفّر العدّاد مع كل نشر، فيبقى الزائر القديم غير
+ * محسوب ويشوف صفراً. نحتفظ بآخر رقم شافه، وإذا نزل رقم الخادم تحته
+ * نعرف إنه صفّر فنعيد حسابه — فيتعافى العدّاد لحاله بدل ما يختفي.
  */
 export default function Visits() {
   const [n, setN] = useState<number | null>(null);
 
   useEffect(() => {
-    const KEY = "tklm.counted";
-    let counted = false;
-    try {
-      counted = localStorage.getItem(KEY) === "1";
-    } catch {
-      /* تصفّح خاص */
-    }
+    const read = (k: string) => {
+      try {
+        return localStorage.getItem(k);
+      } catch {
+        return null;
+      }
+    };
+    const write = (k: string, v: string) => {
+      try {
+        localStorage.setItem(k, v);
+      } catch {
+        /* تصفّح خاص */
+      }
+    };
 
     (async () => {
-      try {
-        const res = await fetch("/api/v1/visits", {
-          method: counted ? "GET" : "POST",
-        });
+      const counted = read(SEEN) === "1";
+      const last = Number(read(LAST)) || 0;
+
+      const ask = async (method: "GET" | "POST") => {
+        const res = await fetch("/api/v1/visits", { method });
         const json = await res.json();
-        const v = Number(json?.data?.visits);
-        if (Number.isFinite(v) && v > 0) setN(v);
-        if (!counted) {
-          try {
-            localStorage.setItem(KEY, "1");
-          } catch {
-            /* تصفّح خاص */
-          }
+        return Number(json?.data?.visits);
+      };
+
+      try {
+        let v = await ask(counted ? "GET" : "POST");
+
+        // الخادم رجع أقل مما شفنا: صفّر، فنحسب نفسنا من جديد
+        if (counted && Number.isFinite(v) && v < last) {
+          v = await ask("POST");
         }
+
+        if (!Number.isFinite(v) || v < 1) return;
+
+        setN(v);
+        write(SEEN, "1");
+        write(LAST, String(v));
       } catch {
         /* العدّاد تفصيل — ما يستاهل رسالة خطأ */
       }
@@ -47,7 +65,7 @@ export default function Visits() {
   return (
     <p className="text-[12px] font-light text-mist/45">
       زارنا{" "}
-      <span className="font-medium text-champagne/80 tabular-nums">
+      <span className="font-medium tabular-nums text-champagne/80">
         {n.toLocaleString("ar-SA")}
       </span>{" "}
       {n === 1 ? "شخص" : n === 2 ? "شخصان" : n <= 10 ? "أشخاص" : "شخص"}

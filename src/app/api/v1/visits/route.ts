@@ -23,7 +23,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   // سقف يمنع واحداً من نفخ العدّاد بالتكرار
-  const gate = rateLimit(`visit:${visitorKey(request)}`, 5, 3600_000);
+  const gate = rateLimit(`visit:${visitorKey(request)}`, 12, 3600_000);
   if (!gate.ok) {
     return NextResponse.json({
       code: 1000,
