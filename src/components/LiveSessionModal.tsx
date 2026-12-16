@@ -9,6 +9,21 @@ type State = "idle" | "waiting" | "connecting" | "live" | "demo";
 /** أطول وقت للمقعد — لازم يطابق SEAT_MS في src/lib/seat.ts */
 const SEAT_SECONDS = 6 * 60;
 
+/** يحوّل رسائل المزوّد الإنجليزية إلى عربي مفهوم */
+function arabicError(raw: string): string {
+  const t = String(raw ?? "").trim();
+  if (!t) return "تعذّر فتح الجلسة. جرّب مرة ثانية.";
+  if (/sandbox session limit|session limit reached|1 sandbox session/i.test(t))
+    return "فيه جلسة قديمة لسه مفتوحة. انتظر دقيقة وجرّب، أو أقفل التبويبات الثانية للموقع.";
+  if (/no credits|insufficient credit/i.test(t))
+    return "رصيد المزوّد خلص. راجع لوحة LiveAvatar.";
+  if (/rate limit|too many/i.test(t))
+    return "طلبات كثيرة بسرعة. خذ نفَساً وجرّب بعد شوي.";
+  if (/unauthorized|invalid api key|forbidden/i.test(t))
+    return "مفتاح المزوّد غير صالح. حدّثه في إعدادات Vercel.";
+  return t;
+}
+
 /** معرّف ثابت للزائر داخل هذا المتصفح، يحجز له مكانه في الصف */
 function visitorId(): string {
   const KEY = "tklm.seat.id";
@@ -64,6 +79,8 @@ export default function LiveSessionModal({
   const [ended, setEnded] = useState(false);
   const [renewing, setRenewing] = useState(false);
   const [remembered, setRemembered] = useState(false);
+  /** إشارة قصيرة بعد كل جولة: هل أليكس يتذكر اللي قبلها */
+  const [resumeNote, setResumeNote] = useState<"" | "ok" | "fail">("");
   /** آخر جملة قالها أليكس — تظهر مكتوبة تحت الفيديو */
   const [said, setSaid] = useState("");
   /** جملك في الجولة الحالية، تُعرض في الوقفة */
@@ -130,6 +147,7 @@ export default function LiveSessionModal({
     setRemembered(false);
     setSaid("");
     setRoundLines([]);
+    setResumeNote("");
     renewRef.current = 0;
     renewingRef.current = false;
     linesRef.current = [];
@@ -281,18 +299,17 @@ export default function LiveSessionModal({
     const json = await res.json();
 
     if (!res.ok) {
-      const raw = String(json?.message ?? "");
-      if (/sandbox session limit|session limit reached/i.test(raw)) {
-        throw new Error(
-          "فيه جلسة قديمة لسه مفتوحة عند المزوّد. انتظر دقيقة ثم جرّب."
-        );
-      }
-      throw new Error(raw || "تعذّر فتح الجلسة");
+      throw new Error(arabicError(String(json?.message ?? "")));
     }
 
     setSilent(json.data?.hasContext === false);
     lastSessionRef.current = String(json.data?.sessionId ?? "");
-    if (isRenewal) setRemembered(Boolean(json.data?.remembered));
+    if (isRenewal) {
+      const kept = Boolean(json.data?.recapUsed);
+      setRemembered(kept);
+      setResumeNote(kept ? "ok" : "fail");
+      setTimeout(() => setResumeNote(""), 6000);
+    }
 
     if (json.data?.demo || !json.data?.sessionToken) {
       setState("demo");
@@ -383,12 +400,13 @@ export default function LiveSessionModal({
     } catch (e) {
       // ما نخلي المقعد محجوزاً على فشل — نرجّعه فوراً لمن بعدنا
       leaveSeat();
-      setError((e as Error).message || "فشل الاتصال");
+      setError(arabicError((e as Error).message));
       setState("idle");
     }
   }, [takeSeat, connect, leaveSeat]);
 
   function start() {
+    setError("");
     setSeconds(0);
     renewRef.current = 0;
     renewingRef.current = false;
@@ -398,6 +416,7 @@ export default function LiveSessionModal({
     setRemembered(false);
     setSaid("");
     setRoundLines([]);
+    setResumeNote("");
     void attempt();
   }
 
@@ -424,7 +443,7 @@ export default function LiveSessionModal({
       if (s?.message) s.message(t);
       else if (s?.repeat) s.repeat(t);
     } catch (e) {
-      setError((e as Error).message);
+      setError(arabicError((e as Error).message));
     }
   }
 
@@ -475,6 +494,19 @@ export default function LiveSessionModal({
                 <span className="h-1.5 w-1.5 rounded-full bg-champagne" />
                 مباشر
               </span>
+
+              {resumeNote && !renewing && (
+                <span
+                  className={
+                    "absolute start-3 top-11 rounded-full bg-ink/75 px-2.5 py-1 text-[10.5px] font-light backdrop-blur " +
+                    (resumeNote === "ok" ? "text-champagne/90" : "text-mist/70")
+                  }
+                >
+                  {resumeNote === "ok"
+                    ? "يتذكر اللي قلته"
+                    : "بدأ من جديد — ما تذكّر"}
+                </span>
+              )}
               <span
                 className={
                   "absolute end-3 top-3 rounded-full bg-ink/70 px-2.5 py-1 text-[10.5px] font-light backdrop-blur " +
@@ -703,7 +735,7 @@ export default function LiveSessionModal({
           </p>
         )}
 
-        {error && (
+        {error && !running && (
           <p className="rounded-xl border border-red-400/20 bg-red-400/[0.07] px-3.5 py-2.5 text-[12.5px] font-light leading-relaxed text-red-300">
             {error}
           </p>
