@@ -7,7 +7,8 @@ import type { Topic } from "@/lib/topics";
 
 type State = "idle" | "waiting" | "connecting" | "live" | "demo";
 
-/** أطول وقت للمقعد — لازم يطابق SEAT_MS في src/lib/seat.ts */
+/** أطول وقت للمقعد — يطابق SEAT_MAX_MS في src/lib/seat.ts.
+ *  الوقت الفعلي يجي من الخادم لأنه يتغيّر حسب الزحام. */
 const SEAT_SECONDS = 6 * 60;
 
 /** يحوّل رسائل المزوّد الإنجليزية إلى عربي مفهوم */
@@ -75,6 +76,9 @@ export default function LiveSessionModal({
   const [heard, setHeard] = useState("");
   const [muted, setMuted] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [left, setLeft] = useState(SEAT_SECONDS);
+  const [waiting, setWaiting] = useState(0);
+  const [shrunk, setShrunk] = useState(false);
   const [place, setPlace] = useState(0);
   const [wait, setWait] = useState(0);
   const [ended, setEnded] = useState(false);
@@ -91,7 +95,6 @@ export default function LiveSessionModal({
 
   const open = Boolean(topic);
   const running = state === "live" || state === "demo";
-  const left = Math.max(0, SEAT_SECONDS - seconds);
   leftRef2.current = left;
 
   /** يبلّغ السيرفر أن المقعد صار فاضياً ليدخل اللي بعده فوراً */
@@ -151,6 +154,8 @@ export default function LiveSessionModal({
     setSaid("");
     setRoundLines([]);
     setResumeNote("");
+    setWaiting(0);
+    setShrunk(false);
     renewRef.current = 0;
     renewingRef.current = false;
     linesRef.current = [];
@@ -179,14 +184,31 @@ export default function LiveSessionModal({
 
   useEffect(() => {
     if (!running) return;
-    tickRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
+    tickRef.current = setInterval(() => {
+      setSeconds((s) => s + 1);
+      setLeft((l) => Math.max(0, l - 1));
+    }, 1000);
     // نبضة تقول للسيرفر إن المقعد لا يزال مستعملاً
     beatRef.current = setInterval(() => {
       fetch("/api/v1/seat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "beat", id: idRef.current }),
-      }).catch(() => {});
+      })
+        .then((r) => r.json())
+        .then((j) => {
+          const d = j?.data;
+          if (d?.status !== "mine") return;
+          const n = Number(d.secondsLeft);
+          if (!Number.isFinite(n)) return;
+          // الخادم ينقص المدة لما يجي ناس — ننبّه بدل ما ينتهي فجأة
+          setLeft((prev) => {
+            if (n < prev - 12) setShrunk(true);
+            return n;
+          });
+          setWaiting(Number(d.waiting) || 0);
+        })
+        .catch(() => {});
     }, 10_000);
     return () => {
       for (const r of [tickRef, beatRef]) {
@@ -251,7 +273,12 @@ export default function LiveSessionModal({
     const json = await res.json();
     const seat = json?.data;
 
-    if (seat?.status === "mine") return true;
+    if (seat?.status === "mine") {
+      const n = Number(seat.secondsLeft);
+      if (Number.isFinite(n)) setLeft(n);
+      setWaiting(Number(seat.waiting) || 0);
+      return true;
+    }
 
     if (seat?.status === "full") {
       throw new Error("الصف ممتلئ الحين. جرّب بعد عشر دقائق.");
@@ -412,6 +439,9 @@ export default function LiveSessionModal({
   function start() {
     setError("");
     setSeconds(0);
+    setLeft(SEAT_SECONDS);
+    setWaiting(0);
+    setShrunk(false);
     renewRef.current = 0;
     renewingRef.current = false;
     lastSessionRef.current = "";
@@ -563,8 +593,8 @@ export default function LiveSessionModal({
                   اضغط ابدأ واسمح بالميكروفون، وبعدها تكلم على طبيعتك.
                 </p>
                 <p className="mt-2 text-[11.5px] font-light leading-relaxed text-mist/60">
-                  عندك ست دقائق، والدور مشترك بين الزوار. كل دقيقتين فيه
-                  وقفة قصيرة ويكمل.
+                  لك ست دقائق إذا الدور فاضي، وثلاث إذا فيه منتظرون. وكل
+                  دقيقتين وقفة قصيرة ويكمل.
                 </p>
               </div>
             </div>
@@ -646,6 +676,18 @@ export default function LiveSessionModal({
             </div>
           )}
         </div>
+
+        {running && shrunk && (
+          <p className="rounded-xl border border-champagne/20 bg-champagne/[0.05] px-3.5 py-2.5 text-[12px] font-light leading-relaxed text-champagne/90">
+            فيه ناس ينتظرون دورهم، فوقتك صار أقصر عشان الدور يمشي.
+          </p>
+        )}
+
+        {running && !shrunk && waiting > 0 && (
+          <p className="text-center text-[11.5px] font-light text-mist/50">
+            {waiting === 1 ? "فيه شخص ينتظر دوره" : `فيه ${waiting} ينتظرون دورهم`}
+          </p>
+        )}
 
         {running && (
           <button

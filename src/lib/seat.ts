@@ -10,10 +10,25 @@
  */
 
 /**
- * أطول وقت للمقعد الواحد. جلسة المزوّد في وضع sandbox تنقطع كل
- * دقيقتين، فالموقع يجدّدها تلقائياً داخل هذي المدة.
+ * مدة المقعد تتغيّر حسب الزحام: من يتدرّب والصف فاضي يأخذ وقته
+ * كاملاً، ومن يتدرّب وخلفه ناس ياخذ أقل عشان الدور يمشي. نفس المقعد
+ * يخدم ضعف العدد بدون أي تكلفة.
+ *
+ * جلسة المزوّد في وضع sandbox تنقطع كل دقيقتين، والموقع يجدّدها
+ * تلقائياً داخل المدة الممنوحة.
  */
-export const SEAT_MS = 6 * 60_000;
+export const SEAT_MAX_MS = 6 * 60_000;
+export const SEAT_MIN_MS = 3 * 60_000;
+
+/** المدة المستحقة حسب عدد المنتظرين */
+function durationFor(waiting: number): number {
+  if (waiting <= 0) return SEAT_MAX_MS;
+  if (waiting <= 2) return 4 * 60_000;
+  return SEAT_MIN_MS;
+}
+
+/** مهلة رحمة: ما نقطع أحداً فجأة لما يزيد الصف */
+const GRACE_MS = 30_000;
 /** حائز بلا نبضة هذي المدة يُعتبر غادر */
 const HOLDER_STALE_MS = 35_000;
 /** منتظر بلا نبضة هذي المدة يخرج من الصف */
@@ -21,39 +36,55 @@ const WAITER_STALE_MS = 25_000;
 /** أطول صف نقبله — بعده نقول للزائر يرجع لاحقاً */
 const MAX_QUEUE = 20;
 
-type Holder = { id: string; startedAt: number; beatAt: number };
+type Holder = { id: string; startedAt: number; beatAt: number; allowanceMs: number };
 type Waiter = { id: string; joinedAt: number; beatAt: number };
 
 let holder: Holder | null = null;
 let queue: Waiter[] = [];
 
 function sweep(now: number) {
+  queue = queue.filter((w) => now - w.beatAt <= WAITER_STALE_MS);
+
   if (holder) {
-    const expired = now - holder.startedAt > SEAT_MS;
+    // الصف تغيّر؟ نعيد حساب المدة. ننقصها فقط، وما نقطع أحداً
+    // قبل ما تمر مهلة الرحمة على الوقت اللي قضاه.
+    const spent = now - holder.startedAt;
+    const due = durationFor(queue.length);
+    if (due < holder.allowanceMs) {
+      holder.allowanceMs = Math.max(due, Math.min(holder.allowanceMs, spent + GRACE_MS));
+    }
+
+    const expired = spent > holder.allowanceMs;
     const gone = now - holder.beatAt > HOLDER_STALE_MS;
     if (expired || gone) holder = null;
   }
-  queue = queue.filter((w) => now - w.beatAt <= WAITER_STALE_MS);
 }
 
 /** يمرّر المقعد لأول واحد في الصف إذا كان فاضياً */
 function promote(now: number) {
   if (holder || queue.length === 0) return;
   const next = queue.shift()!;
-  holder = { id: next.id, startedAt: now, beatAt: now };
+  holder = {
+    id: next.id,
+    startedAt: now,
+    beatAt: now,
+    allowanceMs: durationFor(queue.length),
+  };
 }
 
 export type SeatState =
-  | { status: "mine"; secondsLeft: number }
+  | { status: "mine"; secondsLeft: number; waiting: number }
   | { status: "queued"; position: number; waitSeconds: number }
   | { status: "full" };
 
-/** تقدير الانتظار: ما تبقّى للحائز + خمس دقائق لكل واحد قبلك */
+/** تقدير الانتظار: ما تبقّى للحائز + مدة لكل واحد قبلك */
 function estimate(position: number, now: number): number {
   const current = holder
-    ? Math.max(0, SEAT_MS - (now - holder.startedAt))
+    ? Math.max(0, holder.allowanceMs - (now - holder.startedAt))
     : 0;
-  return Math.ceil((current + (position - 1) * SEAT_MS) / 1000);
+  // من ينتظر خلفك بيقصّر مدة من قبلك، فنقدّر بالحد الأدنى
+  const each = queue.length > 0 ? SEAT_MIN_MS : SEAT_MAX_MS;
+  return Math.ceil((current + (position - 1) * each) / 1000);
 }
 
 /** يطلب المقعد، أو يدخل الصف إن كان مشغولاً */
@@ -66,14 +97,27 @@ export function claim(id: string): SeatState {
     holder.beatAt = now;
     return {
       status: "mine",
-      secondsLeft: Math.max(0, Math.ceil((SEAT_MS - (now - holder.startedAt)) / 1000)),
+      secondsLeft: Math.max(
+        0,
+        Math.ceil((holder.allowanceMs - (now - holder.startedAt)) / 1000)
+      ),
+      waiting: queue.length,
     };
   }
 
   if (!holder) {
-    holder = { id, startedAt: now, beatAt: now };
     queue = queue.filter((w) => w.id !== id);
-    return { status: "mine", secondsLeft: Math.ceil(SEAT_MS / 1000) };
+    holder = {
+      id,
+      startedAt: now,
+      beatAt: now,
+      allowanceMs: durationFor(queue.length),
+    };
+    return {
+      status: "mine",
+      secondsLeft: Math.ceil(holder.allowanceMs / 1000),
+      waiting: queue.length,
+    };
   }
 
   const at = queue.findIndex((w) => w.id === id);
