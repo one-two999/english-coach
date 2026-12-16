@@ -27,8 +27,11 @@ type Body = {
  * بدون AVATAR_API_KEY يعمل في وضع تجريبي كامل: الواجهة كلها حية،
  * والجلسة وهمية بدل البث.
  */
-/** حدود الاستخدام — عدّلها من هنا */
-const SESSIONS_PER_HOUR = 12;
+/**
+ * حدود الاستخدام — عدّلها من هنا.
+ * الرقم عالٍ لأن كل تجديد تلقائي يُحسب طلباً جديداً.
+ */
+const SESSIONS_PER_HOUR = 40;
 const SPEAKS_PER_MINUTE = 20;
 
 export async function POST(request: NextRequest) {

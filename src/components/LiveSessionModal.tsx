@@ -6,8 +6,8 @@ import type { Topic } from "@/lib/topics";
 
 type State = "idle" | "waiting" | "connecting" | "live" | "demo";
 
-/** أطول جلسة — لازم تطابق SEAT_MS في src/lib/seat.ts */
-const SEAT_SECONDS = 5 * 60;
+/** أطول وقت للمقعد — لازم يطابق SEAT_MS في src/lib/seat.ts */
+const SEAT_SECONDS = 6 * 60;
 
 /** معرّف ثابت للزائر داخل هذا المتصفح، يحجز له مكانه في الصف */
 function visitorId(): string {
@@ -37,6 +37,12 @@ export default function LiveSessionModal({
   const queueRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const idRef = useRef<string>("");
   const leftRef = useRef(false);
+  /** كم مرة جدّدنا جلسة المزوّد داخل نفس المقعد */
+  const renewRef = useRef(0);
+  /** هل التجديد جارٍ الآن — يمنع تجديدين في نفس اللحظة */
+  const renewingRef = useRef(false);
+  /** آخر وقت متبقٍ، يقرأه معالج الانقطاع بدون ما يعيد بناء الجلسة */
+  const leftRef2 = useRef(SEAT_SECONDS);
 
   const [state, setState] = useState<State>("idle");
   const [error, setError] = useState("");
@@ -50,10 +56,12 @@ export default function LiveSessionModal({
   const [place, setPlace] = useState(0);
   const [wait, setWait] = useState(0);
   const [ended, setEnded] = useState(false);
+  const [renewing, setRenewing] = useState(false);
 
   const open = Boolean(topic);
   const running = state === "live" || state === "demo";
   const left = Math.max(0, SEAT_SECONDS - seconds);
+  leftRef2.current = left;
 
   /** يبلّغ السيرفر أن المقعد صار فاضياً ليدخل اللي بعده فوراً */
   const leaveSeat = useCallback(() => {
@@ -107,6 +115,9 @@ export default function LiveSessionModal({
     setMuted(false);
     setPlace(0);
     setWait(0);
+    setRenewing(false);
+    renewRef.current = 0;
+    renewingRef.current = false;
   }, [leaveSeat]);
 
   useEffect(() => {
@@ -195,10 +206,26 @@ export default function LiveSessionModal({
     return false;
   }, []);
 
-  /** يفتح البث فعلياً — يُستدعى فقط بعد ما يصير المقعد لنا */
-  const connect = useCallback(async () => {
+  /**
+   * يفتح البث فعلياً — يُستدعى بعد ما يصير المقعد لنا.
+   *
+   * جلسة المزوّد في وضع sandbox تنقطع كل دقيقتين تقريباً. فبدل ما
+   * تنتهي محادثة الزائر، نفتح له جلسة جديدة فوراً ونكمل داخل نفس
+   * المقعد. أليكس ما يتذكر اللي قبل التجديد — الجلسات معزولة.
+   */
+  const connect = useCallback(async function open(isRenewal = false): Promise<void> {
     if (!topic) return;
-    setState("connecting");
+
+    if (isRenewal) {
+      try {
+        await sessionRef.current?.stop?.();
+      } catch {
+        /* انتهت أصلاً */
+      }
+      sessionRef.current = null;
+    } else {
+      setState("connecting");
+    }
 
     const res = await fetch("/api/v1/session", {
       method: "POST",
@@ -242,7 +269,26 @@ export default function LiveSessionModal({
       setState("live");
     });
     session.on(SessionEvent.SESSION_STATE_CHANGED, (st: any) => {
-      if (st === SessionState.DISCONNECTED) setState("idle");
+      if (st !== SessionState.DISCONNECTED) return;
+      // حدث متأخر من جلسة استبدلناها؟ نتجاهله
+      if (sessionRef.current !== session) return;
+      if (renewingRef.current) return;
+
+      // باقي وقت في المقعد؟ نكمل بجلسة جديدة بدل ما تنتهي المحادثة
+      if (leftRef2.current > 15 && renewRef.current < 4) {
+        renewingRef.current = true;
+        renewRef.current += 1;
+        setRenewing(true);
+        void open(true)
+          .catch(() => setState("idle"))
+          .finally(() => {
+            renewingRef.current = false;
+            setRenewing(false);
+          });
+        return;
+      }
+
+      setState("idle");
     });
     session.on(AgentEventsEnum.AVATAR_SPEAK_STARTED, () => setSpeaking(true));
     session.on(AgentEventsEnum.AVATAR_SPEAK_ENDED, () => setSpeaking(false));
@@ -284,6 +330,9 @@ export default function LiveSessionModal({
 
   function start() {
     setSeconds(0);
+    renewRef.current = 0;
+    renewingRef.current = false;
+    setRenewing(false);
     void attempt();
   }
 
@@ -409,7 +458,28 @@ export default function LiveSessionModal({
                   اضغط ابدأ واسمح بالميكروفون، وبعدها تكلم على طبيعتك.
                 </p>
                 <p className="mt-2 text-[11.5px] font-light leading-relaxed text-mist/60">
-                  كل جلسة خمس دقائق، والمقعد مشترك بين الزوار.
+                  عندك ست دقائق، والدور مشترك بين الزوار. كل دقيقتين يبدأ
+                  أليكس من جديد بدون ما يتذكر اللي قبل.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {renewing && (
+            <div className="absolute inset-0 grid place-items-center bg-ink/75 p-6 text-center backdrop-blur-sm">
+              <div>
+                <div className="mx-auto mb-2.5 flex items-end justify-center gap-1">
+                  {[0, 1, 2].map((i) => (
+                    <span
+                      key={i}
+                      className="h-1.5 w-1.5 animate-pulse rounded-full bg-champagne/80"
+                      style={{ animationDelay: `${i * 200}ms` }}
+                    />
+                  ))}
+                </div>
+                <p className="text-[13.5px] font-medium text-paper">لحظة، نكمل…</p>
+                <p className="mt-1 text-[11.5px] font-light text-mist">
+                  أليكس بيبدأ من جديد وما يتذكر اللي قبل
                 </p>
               </div>
             </div>
