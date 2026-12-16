@@ -58,8 +58,8 @@ export default function LiveSessionModal({
 
   useEffect(() => () => void teardown(), [teardown]);
 
-  // الجلسة تبقى حية عند المزوّد لو خرج الزائر بدون إنهاء،
-  // وخطة التجربة تسمح بجلسة واحدة فقط.
+  // نغلق الجلسة عند إغلاق الصفحة فقط — لا عند تبديل التطبيقات،
+  // لأن حدث pagehide على الآيفون يُطلق مع كل خروج مؤقت ويقطع المحادثة.
   useEffect(() => {
     const bye = () => {
       try {
@@ -68,12 +68,8 @@ export default function LiveSessionModal({
         /* الصفحة تُغلق على أي حال */
       }
     };
-    window.addEventListener("pagehide", bye);
     window.addEventListener("beforeunload", bye);
-    return () => {
-      window.removeEventListener("pagehide", bye);
-      window.removeEventListener("beforeunload", bye);
-    };
+    return () => window.removeEventListener("beforeunload", bye);
   }, []);
 
   useEffect(() => {
