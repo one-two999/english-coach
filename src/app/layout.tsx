@@ -28,9 +28,9 @@ export const metadata: Metadata = {
     description: BRAND.tagline,
     images: [
       {
-        url: "/banner-1600.jpg",
-        width: 1600,
-        height: 900,
+        url: "/og.png",
+        width: 1200,
+        height: 630,
         alt: BRAND.tagline,
       },
     ],
@@ -39,7 +39,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: `${BRAND.name} — تدرّب على الإنجليزية بصوتك`,
     description: BRAND.tagline,
-    images: ["/banner-1600.jpg"],
+    images: ["/og.png"],
   },
   robots: { index: true, follow: true },
 };

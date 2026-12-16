@@ -60,9 +60,13 @@ function Nav() {
   return (
     <nav className="sticky top-0 z-30 border-b border-white/5 bg-ink/80 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-4xl items-center px-5">
-        <span className="text-[19px] font-semibold tracking-tight text-paper">
-          {BRAND.name}
-        </span>
+        <img
+          src="/logo.png"
+          alt={BRAND.name}
+          width={286}
+          height={240}
+          className="h-9 w-auto"
+        />
       </div>
     </nav>
   );
