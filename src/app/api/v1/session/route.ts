@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit, visitorKey } from "@/lib/ratelimit";
-import { ensureContext } from "@/lib/context";
+import { ensureContext, recapContext, type Line } from "@/lib/context";
 import { claim } from "@/lib/seat";
 
 export const runtime = "nodejs";
@@ -17,6 +17,8 @@ type Body = {
   id?: string;
   /** جلسة المزوّد السابقة — تُمرَّر ليتذكّر أليكس ما قيل قبل التجديد */
   prevSessionId?: string;
+  /** خلاصة الحوار قبل التقطيع، يبني منها الموقع شخصية تكمل */
+  recap?: Line[];
 };
 
 /**
@@ -133,8 +135,12 @@ export async function POST(request: NextRequest) {
   const sandbox = process.env.AVATAR_SANDBOX !== "false";
   const avatarId = process.env.AVATAR_ID || SANDBOX_AVATAR;
 
-  // بدون context يبقى الوجه صامتاً ولا يرد — ننشئه تلقائياً لكل موضوع
-  const contextId = await ensureContext(key, body.topicId);
+  // بدون context يبقى الوجه صامتاً ولا يرد — ننشئه تلقائياً لكل موضوع.
+  // وإذا جاءنا حوار سابق، نبني شخصية تكمل منه بدل ما ترحّب من جديد.
+  const recap = Array.isArray(body.recap) ? body.recap : [];
+  const contextId =
+    (recap.length ? await recapContext(key, body.topicId, recap, who) : null) ??
+    (await ensureContext(key, body.topicId));
 
   const persona: Record<string, string> = {
     language: process.env.AVATAR_LANGUAGE || "en",
@@ -213,7 +219,7 @@ export async function POST(request: NextRequest) {
         sessionId: parsed?.data?.session_id ?? null,
         sandbox,
         hasContext: Boolean(contextId),
-        remembered,
+        remembered: remembered || recap.length > 0,
       },
     });
   } catch (err) {

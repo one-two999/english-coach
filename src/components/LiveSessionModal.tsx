@@ -41,6 +41,10 @@ export default function LiveSessionModal({
   const renewRef = useRef(0);
   /** معرّف جلسة المزوّد الحالية — نمرّره للتالية لتبني منه ذاكرة */
   const lastSessionRef = useRef<string>("");
+  /** نص الحوار، نبني منه شخصية تكمل بعد التقطيع */
+  const linesRef = useRef<{ who: "user" | "alex"; text: string }[]>([]);
+  /** آخر إطار من الفيديو، نعرضه أثناء التجديد بدل الشاشة السوداء */
+  const freezeRef = useRef<HTMLCanvasElement | null>(null);
   /** هل التجديد جارٍ الآن — يمنع تجديدين في نفس اللحظة */
   const renewingRef = useRef(false);
   /** آخر وقت متبقٍ، يقرأه معالج الانقطاع بدون ما يعيد بناء الجلسة */
@@ -119,8 +123,10 @@ export default function LiveSessionModal({
     setPlace(0);
     setWait(0);
     setRenewing(false);
+    setRemembered(false);
     renewRef.current = 0;
     renewingRef.current = false;
+    linesRef.current = [];
   }, [leaveSeat]);
 
   useEffect(() => {
@@ -169,6 +175,26 @@ export default function LiveSessionModal({
     setEnded(true);
     void teardown();
   }, [running, left, teardown]);
+
+  /**
+   * يلتقط آخر إطار ظاهر من الفيديو.
+   *
+   * لحظة التجديد تنطفئ الصورة تماماً وتبان كأن الجلسة انتهت. فنرسم
+   * آخر إطار على لوحة ونعرضه مكانها — يصير وقفة قصيرة لأليكس بدل
+   * شاشة سوداء.
+   */
+  const freeze = useCallback(() => {
+    const v = videoRef.current;
+    const c = freezeRef.current;
+    if (!v || !c || !v.videoWidth) return;
+    try {
+      c.width = v.videoWidth;
+      c.height = v.videoHeight;
+      c.getContext("2d")?.drawImage(v, 0, 0, c.width, c.height);
+    } catch {
+      /* الصورة محمية أو غير جاهزة */
+    }
+  }, []);
 
   /** يعيد تشغيل الفيديو ويرفع صوته — الآيفون يكتمه عند فتح الميكروفون */
   const revive = useCallback(() => {
@@ -220,6 +246,7 @@ export default function LiveSessionModal({
     if (!topic) return;
 
     if (isRenewal) {
+      freeze();
       try {
         await sessionRef.current?.stop?.();
       } catch {
@@ -237,8 +264,10 @@ export default function LiveSessionModal({
         action: "start",
         topicId: topic.id,
         id: idRef.current,
-        // عند التجديد فقط: اربط الجلسة الجديدة بذاكرة السابقة
+        // عند التجديد فقط: اربط الجلسة الجديدة بذاكرة السابقة،
+        // وابعث الحوار ليكمل أليكس من حيث وقف
         prevSessionId: isRenewal ? lastSessionRef.current : "",
+        recap: isRenewal ? linesRef.current.slice(-12) : [],
       }),
     });
     const json = await res.json();
@@ -307,7 +336,13 @@ export default function LiveSessionModal({
     session.on(AgentEventsEnum.USER_SPEAK_ENDED, () => setHearing(false));
     session.on(AgentEventsEnum.USER_TRANSCRIPTION, (e: any) => {
       const t = String(e?.text ?? "").trim();
-      if (t) setHeard(t);
+      if (!t) return;
+      setHeard(t);
+      linesRef.current.push({ who: "user", text: t });
+    });
+    session.on(AgentEventsEnum.AVATAR_TRANSCRIPTION, (e: any) => {
+      const t = String(e?.text ?? "").trim();
+      if (t) linesRef.current.push({ who: "alex", text: t });
     });
 
     await session.start();
@@ -318,7 +353,7 @@ export default function LiveSessionModal({
     // فنعيد تشغيله عدة مرات بعد أن يستقر وضع الصوت.
     revive();
     [400, 1200, 2500].forEach((ms) => setTimeout(revive, ms));
-  }, [topic, revive]);
+  }, [topic, revive, freeze]);
 
   /** محاولة واحدة: مقعد ثم بث. في الصف نعيدها كل خمس ثوانٍ. */
   const attempt = useCallback(async function run(): Promise<void> {
@@ -344,6 +379,7 @@ export default function LiveSessionModal({
     renewRef.current = 0;
     renewingRef.current = false;
     lastSessionRef.current = "";
+    linesRef.current = [];
     setRenewing(false);
     setRemembered(false);
     void attempt();
@@ -411,7 +447,10 @@ export default function LiveSessionModal({
             ref={videoRef}
             autoPlay
             playsInline
-            className={"h-full w-full object-cover " + (state === "live" ? "block" : "hidden")}
+            className={
+              "h-full w-full object-cover " +
+              (state === "live" || renewing ? "block" : "hidden")
+            }
           />
 
           {running && (
@@ -478,23 +517,29 @@ export default function LiveSessionModal({
             </div>
           )}
 
+          <canvas
+            ref={freezeRef}
+            aria-hidden
+            className={
+              "absolute inset-0 h-full w-full object-cover " +
+              (renewing ? "block" : "hidden")
+            }
+          />
+
           {renewing && (
-            <div className="absolute inset-0 grid place-items-center bg-ink/75 p-6 text-center backdrop-blur-sm">
-              <div>
-                <div className="mx-auto mb-2.5 flex items-end justify-center gap-1">
-                  {[0, 1, 2].map((i) => (
-                    <span
-                      key={i}
-                      className="h-1.5 w-1.5 animate-pulse rounded-full bg-champagne/80"
-                      style={{ animationDelay: `${i * 200}ms` }}
-                    />
-                  ))}
-                </div>
-                <p className="text-[13.5px] font-medium text-paper">لحظة، نكمل…</p>
-                <p className="mt-1 text-[11.5px] font-light text-mist">
-                  {remembered ? "أليكس يتذكر كلامكم" : "ثواني ويرجع"}
-                </p>
-              </div>
+            <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-gradient-to-t from-ink/90 to-transparent px-4 pb-3 pt-10">
+              <span className="flex items-end gap-1">
+                {[0, 1, 2].map((i) => (
+                  <span
+                    key={i}
+                    className="h-1 w-1 animate-pulse rounded-full bg-champagne/80"
+                    style={{ animationDelay: `${i * 200}ms` }}
+                  />
+                ))}
+              </span>
+              <span className="text-[11.5px] font-light text-mist">
+                وقفة قصيرة… يكمل بعد ثواني
+              </span>
             </div>
           )}
 
