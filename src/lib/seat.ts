@@ -18,13 +18,16 @@
  * تلقائياً داخل المدة الممنوحة.
  */
 export const SEAT_MAX_MS = 6 * 60_000;
-export const SEAT_MIN_MS = 3 * 60_000;
+/**
+ * خمس دقائق أقل ما ينفع: جلسة المزوّد تنقطع كل دقيقتين، فهذي
+ * جولتان ونصف. أقل من كذا ما يتعلّم أحد شيئاً، فالتقصير ما يبدأ
+ * إلا مع ازدحام حقيقي.
+ */
+export const SEAT_MIN_MS = 5 * 60_000;
 
 /** المدة المستحقة حسب عدد المنتظرين */
 function durationFor(waiting: number): number {
-  if (waiting <= 0) return SEAT_MAX_MS;
-  if (waiting <= 2) return 4 * 60_000;
-  return SEAT_MIN_MS;
+  return waiting >= 4 ? SEAT_MIN_MS : SEAT_MAX_MS;
 }
 
 /** مهلة رحمة: ما نقطع أحداً فجأة لما يزيد الصف */

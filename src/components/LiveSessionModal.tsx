@@ -593,8 +593,7 @@ export default function LiveSessionModal({
                   اضغط ابدأ واسمح بالميكروفون، وبعدها تكلم على طبيعتك.
                 </p>
                 <p className="mt-2 text-[11.5px] font-light leading-relaxed text-mist/60">
-                  لك ست دقائق إذا الدور فاضي، وثلاث إذا فيه منتظرون. وكل
-                  دقيقتين وقفة قصيرة ويكمل.
+                  لك ست دقائق، وكل دقيقتين وقفة قصيرة ويكمل.
                 </p>
               </div>
             </div>
@@ -679,7 +678,7 @@ export default function LiveSessionModal({
 
         {running && shrunk && (
           <p className="rounded-xl border border-champagne/20 bg-champagne/[0.05] px-3.5 py-2.5 text-[12px] font-light leading-relaxed text-champagne/90">
-            فيه ناس ينتظرون دورهم، فوقتك صار أقصر عشان الدور يمشي.
+            فيه ازدحام على الدور، فوقتك صار خمس دقائق بدل ست.
           </p>
         )}
 
