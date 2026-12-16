@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { bump, peek, persistent } from "@/lib/counter";
+import { bump, peek, persistent, store } from "@/lib/counter";
 import { rateLimit, visitorKey } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
@@ -18,7 +18,7 @@ export async function GET() {
   return NextResponse.json({
     code: 1000,
     message: "ok",
-    data: { visits: await peek(), persistent },
+    data: { visits: await peek(), persistent, store },
   });
 }
 
