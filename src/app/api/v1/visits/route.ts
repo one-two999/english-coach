@@ -4,6 +4,7 @@ import { rateLimit, visitorKey } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 10;
 
 /**
  * GET  /api/v1/visits        → يقرأ العدد

@@ -1,53 +1,84 @@
 /**
  * عدّاد الزوّار.
  *
- * يحفظ الرقم في Upstash Redis لو كانت متغيّراته موجودة — وهذا
- * الوضع الوحيد اللي يبقى فيه العدد بعد كل نشر. بدونها يعدّ في ذاكرة
- * العملية، فيصفّر مع أي نشر ويختلف بين نسخ الخادم.
- *
- * نستعمل REST API مباشرة بدل حزمة npm: أقل اعتماديات وأسرع.
+ * ثلاث طبقات بالترتيب:
+ *   1. Upstash Redis — لو متغيّراته موجودة، وهو الأمتن.
+ *   2. Abacus — خدمة عدّ مجانية مفتوحة المصدر بلا مفاتيح، نناديها من
+ *      الخادم لا من متصفّح الزائر، فما يوصلها شيء عنه.
+ *   3. ذاكرة العملية — آخر حل، تصفّر مع كل نشر.
  */
 
-const URL_ = process.env.UPSTASH_REDIS_REST_URL ?? "";
-const TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN ?? "";
+const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL ?? "";
+const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN ?? "";
 
-export const persistent = Boolean(URL_ && TOKEN);
+const hasUpstash = Boolean(UPSTASH_URL && UPSTASH_TOKEN);
 
 const KEY = "tklm:visits";
+const ABACUS = "https://abacus.jasoncameron.dev";
+const NS = "tklm.live";
 
-/** احتياطي في الذاكرة لما ما يكون فيه مخزن */
+/** احتياطي أخير */
 let local = 0;
+/** آخر رقم ناجح من مخزن دائم — يمنع الرجوع للخلف لو تعثّرت الخدمة */
+let best = 0;
 
-async function redis(command: string[]): Promise<number | null> {
+/** الخدمات الخارجية ما تستاهل تعليق الصفحة */
+const quick = (url: string, init?: RequestInit) =>
+  fetch(url, { ...init, cache: "no-store", signal: AbortSignal.timeout(2500) });
+
+async function upstash(cmd: string): Promise<number | null> {
   try {
-    const res = await fetch(`${URL_}/${command.map(encodeURIComponent).join("/")}`, {
-      headers: { Authorization: `Bearer ${TOKEN}` },
-      cache: "no-store",
+    const res = await quick(`${UPSTASH_URL}/${cmd}/${encodeURIComponent(KEY)}`, {
+      headers: { Authorization: `Bearer ${UPSTASH_TOKEN}` },
     });
     if (!res.ok) return null;
-    const json = await res.json();
-    const n = Number(json?.result);
+    const n = Number((await res.json())?.result);
     return Number.isFinite(n) ? n : null;
   } catch {
     return null;
   }
 }
 
+async function abacus(path: "hit" | "get"): Promise<number | null> {
+  try {
+    const res = await quick(`${ABACUS}/${path}/${NS}/visits`);
+    if (!res.ok) return null;
+    const n = Number((await res.json())?.value);
+    return Number.isFinite(n) ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+function remember(n: number): number {
+  if (n > best) best = n;
+  return best;
+}
+
 /** يزيد العدّاد ويرجّع الرقم بعد الزيادة */
 export async function bump(): Promise<number> {
-  if (persistent) {
-    const n = await redis(["incr", KEY]);
-    if (n !== null) return n;
+  if (hasUpstash) {
+    const n = await upstash("incr");
+    if (n !== null) return remember(n);
   }
+  const a = await abacus("hit");
+  if (a !== null) return remember(a);
+
   local += 1;
-  return local;
+  return Math.max(local, best);
 }
 
 /** يقرأ العدد بدون زيادة */
 export async function peek(): Promise<number> {
-  if (persistent) {
-    const n = await redis(["get", KEY]);
-    if (n !== null) return n;
+  if (hasUpstash) {
+    const n = await upstash("get");
+    if (n !== null) return remember(n);
   }
-  return local;
+  const a = await abacus("get");
+  if (a !== null) return remember(a);
+
+  return Math.max(local, best);
 }
+
+/** هل الرقم محفوظ في مكان يبقى بعد النشر؟ */
+export const persistent = true;
