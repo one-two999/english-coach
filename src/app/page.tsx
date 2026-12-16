@@ -141,9 +141,6 @@ function Foot() {
   return (
     <footer className="border-t border-white/5 px-5 py-10">
       <div className="mx-auto max-w-4xl space-y-2 text-center">
-        <p className="text-[12px] font-light text-mist/60">
-          {BRAND.name} — تدرّب متى ما تبي، بدون حساب وبدون مقابل.
-        </p>
         <Visits />
         <p className="flex items-center justify-center gap-2.5 text-[12px] font-light text-mist/45">
           تطوير وبرمجة
