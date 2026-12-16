@@ -22,12 +22,20 @@ export default function LiveSessionModal({
   const [silent, setSilent] = useState(false);
   const [text, setText] = useState("");
   const [speaking, setSpeaking] = useState(false);
-  const [muted, setMuted] = useState(false);
   const [seconds, setSeconds] = useState(0);
-  const [micOk, setMicOk] = useState<boolean | null>(null);
   const [hearing, setHearing] = useState(false);
   const [heard, setHeard] = useState("");
-  const [vcState, setVcState] = useState("");
+  const [listening, setListening] = useState(false);
+  const [sttReady, setSttReady] = useState(false);
+  const recRef = useRef<any>(null);
+
+  useEffect(() => {
+    const SR =
+      typeof window !== "undefined"
+        ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+        : null;
+    setSttReady(Boolean(SR));
+  }, []);
 
   const open = Boolean(topic);
   const running = state === "live" || state === "demo";
@@ -49,11 +57,15 @@ export default function LiveSessionModal({
     setText("");
     setError("");
     setSilent(false);
-    setMuted(false);
-    setMicOk(null);
     setHearing(false);
     setHeard("");
-    setVcState("");
+    setListening(false);
+    try {
+      recRef.current?.abort?.();
+    } catch {
+      /* انتهى */
+    }
+    recRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -98,19 +110,6 @@ export default function LiveSessionModal({
     if (!topic) return;
     setError("");
 
-    // نطلب إذن الميكروفون هنا مباشرة، داخل ضغطة المستخدم.
-    // لو تأخرنا، متصفح الآيفون يرفض الطلب والجلسة تفتح بلا سمع.
-    try {
-      const probe = await navigator.mediaDevices.getUserMedia({ audio: true });
-      probe.getTracks().forEach((t) => t.stop());
-      setMicOk(true);
-    } catch {
-      setMicOk(false);
-      setError(
-        "لازم تسمح بالميكروفون عشان يسمعك أليكس. اضغط على أيقونة الإعدادات في شريط العنوان واسمح بالميكروفون، ثم جرّب مرة ثانية."
-      );
-      return;
-    }
 
     setState("connecting");
 
@@ -144,6 +143,8 @@ export default function LiveSessionModal({
       const session = new LiveAvatarSession(json.data.sessionToken, {
         apiUrl: "https://api.liveavatar.com",
         autoKeepAlive: true,
+        // نعتمد على التعرّف داخل متصفح الزائر، فلا نفتح مساراً صوتياً ثانياً
+        voiceChat: { defaultMuted: true },
       } as any);
       sessionRef.current = session;
 
@@ -167,54 +168,96 @@ export default function LiveSessionModal({
       if (videoRef.current) session.attach(videoRef.current);
       setState("live");
 
-      // الـ SDK يبتلع فشل الميكروفون بصمت، فنتأكد بأنفسنا ونعيد المحاولة
-      try {
-        const vc: any = session.voiceChat;
-        const st = String(vc?.state ?? "").toLowerCase();
-        if (vc?.start && st !== "active") {
-          await vc.start();
-        }
-        // بعض الإعدادات تحتاج طلب الاستماع صراحة
-        try {
-          (session as any).startListening?.();
-        } catch {
-          /* غير مدعومة هنا */
-        }
-        setVcState(String(vc?.state ?? "?") + (vc?.isMuted ? " (مكتوم)" : ""));
-        setMicOk(st !== "inactive" || Boolean(vc?.start));
-      } catch {
-        setMicOk(false);
-      }
     } catch (e) {
       setError((e as Error).message || "فشل الاتصال");
       setState("idle");
     }
   }
 
-  async function speak() {
-    const t = text.trim();
-    if (!t || !running) return;
-    setText("");
+  /** يرسل النص ليرد عليه أليكس — وليس ليردده حرفياً */
+  const send = useCallback((raw: string) => {
+    const t = raw.trim();
+    if (!t) return;
+    setHeard(t);
     try {
-      if (sessionRef.current?.repeat) {
-        setSpeaking(true);
-        await sessionRef.current.repeat(t);
-        setSpeaking(false);
-      }
+      const s: any = sessionRef.current;
+      if (s?.message) s.message(t);
+      else if (s?.repeat) s.repeat(t);
     } catch (e) {
       setError((e as Error).message);
-      setSpeaking(false);
     }
+  }, []);
+
+  function speak() {
+    if (!running) return;
+    const t = text.trim();
+    if (!t) return;
+    setText("");
+    send(t);
   }
 
-  async function toggleMic() {
-    const vc = sessionRef.current?.voiceChat;
-    if (!vc) return setMuted((m) => !m);
+  /** يسمعك عبر متصفحك ويرسل كلامك لأليكس */
+  function toggleListen() {
+    if (listening) {
+      try {
+        recRef.current?.stop?.();
+      } catch {
+        /* تم */
+      }
+      setListening(false);
+      return;
+    }
+
+    const SR =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) {
+      setError("متصفحك ما يدعم التعرّف على الكلام. اكتب في الخانة تحت.");
+      return;
+    }
+
+    const rec = new SR();
+    rec.lang = "en-US";
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+
+    let finalText = "";
+
+    rec.onstart = () => {
+      setListening(true);
+      setHearing(true);
+      setError("");
+    };
+    rec.onresult = (ev: any) => {
+      let interim = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const r = ev.results[i];
+        if (r.isFinal) finalText += r[0].transcript;
+        else interim += r[0].transcript;
+      }
+      setHeard((finalText + " " + interim).trim());
+    };
+    rec.onerror = (ev: any) => {
+      setListening(false);
+      setHearing(false);
+      if (ev?.error === "not-allowed") {
+        setError("ما سمحت بالميكروفون. اسمح به من إعدادات الموقع وجرّب.");
+      } else if (ev?.error !== "aborted" && ev?.error !== "no-speech") {
+        setError("ما قدرت أسمعك. جرّب مرة ثانية أو اكتب في الخانة.");
+      }
+    };
+    rec.onend = () => {
+      setListening(false);
+      setHearing(false);
+      if (finalText.trim()) send(finalText);
+    };
+
+    recRef.current = rec;
     try {
-      muted ? await vc.unmute() : await vc.mute();
-      setMuted((m) => !m);
+      rec.start();
     } catch {
-      /* تجاهل */
+      setError("تعذّر تشغيل الاستماع. جرّب مرة ثانية.");
+      setListening(false);
     }
   }
 
@@ -274,19 +317,30 @@ export default function LiveSessionModal({
           )}
         </div>
 
-        {running && (
-          <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.03] px-3.5 py-2.5">
-            <span className="flex items-center gap-2 text-[12.5px] font-light text-mist">
-              <span
-                className={
-                  "h-2 w-2 shrink-0 rounded-full " +
-                  (hearing ? "bg-champagne" : "bg-mist/30")
-                }
-              />
-              {hearing ? "يسمعك الآن…" : muted ? "الميكروفون مكتوم" : "في انتظار صوتك"}
-            </span>
+        {running && sttReady && (
+          <button
+            onClick={toggleListen}
+            className={
+              "flex w-full items-center justify-center gap-2.5 rounded-xl py-3.5 text-[14.5px] font-semibold transition " +
+              (listening
+                ? "bg-champagne/15 text-champagne ring-1 ring-champagne/40"
+                : "bg-champagne text-ink hover:bg-[#f0d6b4]")
+            }
+          >
+            <span
+              className={
+                "h-2.5 w-2.5 rounded-full " +
+                (listening ? "animate-pulse bg-champagne" : "bg-ink/40")
+              }
+            />
+            {listening ? "يسمعك… اضغط لما تخلص" : "اضغط وتكلم"}
+          </button>
+        )}
 
-          </div>
+        {running && !sttReady && (
+          <p className="rounded-xl border border-champagne/15 bg-champagne/[0.04] px-3.5 py-2.5 text-[12px] font-light leading-relaxed text-champagne/90">
+            متصفحك ما يدعم الاستماع. اكتب في الخانة تحت وأليكس بيرد عليك.
+          </p>
         )}
 
         {running && heard && (
@@ -307,20 +361,12 @@ export default function LiveSessionModal({
             {state === "connecting" ? "جاري الاتصال…" : "ابدأ الجلسة"}
           </button>
         ) : (
-          <div className="flex gap-2">
-            <button
-              onClick={toggleMic}
-              className="flex-1 rounded-xl border border-white/10 py-3 text-[13.5px] font-medium text-paper transition hover:bg-white/[0.04]"
-            >
-              {muted ? "تشغيل الميكروفون" : "كتم الميكروفون"}
-            </button>
-            <button
-              onClick={teardown}
-              className="flex-1 rounded-xl bg-white/[0.06] py-3 text-[13.5px] font-medium text-paper transition hover:bg-white/10"
-            >
-              إنهاء
-            </button>
-          </div>
+          <button
+            onClick={teardown}
+            className="w-full rounded-xl bg-white/[0.06] py-3 text-[13.5px] font-medium text-paper transition hover:bg-white/10"
+          >
+            إنهاء الجلسة
+          </button>
         )}
 
         {running && (
@@ -329,7 +375,7 @@ export default function LiveSessionModal({
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && speak()}
-              placeholder="أو اكتب بدل ما تتكلم…"
+              placeholder="أو اكتب له…"
               className="min-w-0 flex-1 rounded-xl border border-white/10 bg-ink-3 px-3.5 py-2.5 text-[14px] font-light text-paper outline-none transition placeholder:text-mist/50 focus:border-champagne/40"
             />
             <button
@@ -337,17 +383,11 @@ export default function LiveSessionModal({
               disabled={!text.trim()}
               className="shrink-0 rounded-xl bg-champagne px-5 py-2.5 text-[13.5px] font-semibold text-ink transition hover:bg-[#f0d6b4] disabled:opacity-30"
             >
-              انطق
+              أرسل
             </button>
           </div>
         )}
 
-        {running && micOk === false && (
-          <p className="rounded-xl border border-red-400/20 bg-red-400/[0.07] px-3.5 py-2.5 text-[12.5px] font-light leading-relaxed text-red-300">
-            الميكروفون ما اشتغل، فأليكس يتكلم وما يسمعك. اكتب له في الخانة
-            تحت، أو أعد فتح الجلسة واسمح بالميكروفون.
-          </p>
-        )}
 
         {error && (
           <p className="rounded-xl border border-red-400/20 bg-red-400/[0.07] px-3.5 py-2.5 text-[12.5px] font-light text-red-300">
