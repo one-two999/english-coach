@@ -25,6 +25,9 @@ export default function LiveSessionModal({
   const [muted, setMuted] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [micOk, setMicOk] = useState<boolean | null>(null);
+  const [hearing, setHearing] = useState(false);
+  const [heard, setHeard] = useState("");
+  const [vcState, setVcState] = useState("");
 
   const open = Boolean(topic);
   const running = state === "live" || state === "demo";
@@ -48,6 +51,9 @@ export default function LiveSessionModal({
     setSilent(false);
     setMuted(false);
     setMicOk(null);
+    setHearing(false);
+    setHeard("");
+    setVcState("");
   }, []);
 
   useEffect(() => {
@@ -119,6 +125,12 @@ export default function LiveSessionModal({
       });
       session.on(AgentEventsEnum.AVATAR_SPEAK_STARTED, () => setSpeaking(true));
       session.on(AgentEventsEnum.AVATAR_SPEAK_ENDED, () => setSpeaking(false));
+      session.on(AgentEventsEnum.USER_SPEAK_STARTED, () => setHearing(true));
+      session.on(AgentEventsEnum.USER_SPEAK_ENDED, () => setHearing(false));
+      session.on(AgentEventsEnum.USER_TRANSCRIPTION, (e: any) => {
+        const t = String(e?.text ?? "").trim();
+        if (t) setHeard(t);
+      });
 
       await session.start();
       if (videoRef.current) session.attach(videoRef.current);
@@ -127,11 +139,18 @@ export default function LiveSessionModal({
       // الـ SDK يبتلع فشل الميكروفون بصمت، فنتأكد بأنفسنا ونعيد المحاولة
       try {
         const vc: any = session.voiceChat;
-        const state = String(vc?.state ?? "").toLowerCase();
-        if (vc?.start && state !== "active") {
+        const st = String(vc?.state ?? "").toLowerCase();
+        if (vc?.start && st !== "active") {
           await vc.start();
         }
-        setMicOk(true);
+        // بعض الإعدادات تحتاج طلب الاستماع صراحة
+        try {
+          (session as any).startListening?.();
+        } catch {
+          /* غير مدعومة هنا */
+        }
+        setVcState(String(vc?.state ?? "?") + (vc?.isMuted ? " (مكتوم)" : ""));
+        setMicOk(st !== "inactive" || Boolean(vc?.start));
       } catch {
         setMicOk(false);
       }
@@ -223,6 +242,34 @@ export default function LiveSessionModal({
             </div>
           )}
         </div>
+
+        {running && (
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.03] px-3.5 py-2.5">
+            <span className="flex items-center gap-2 text-[12.5px] font-light text-mist">
+              <span
+                className={
+                  "h-2 w-2 shrink-0 rounded-full " +
+                  (hearing ? "bg-champagne" : "bg-mist/30")
+                }
+              />
+              {hearing ? "يسمعك الآن…" : muted ? "الميكروفون مكتوم" : "في انتظار صوتك"}
+            </span>
+            {vcState && (
+              <span className="shrink-0 text-[10.5px] font-light text-mist/50">
+                {vcState}
+              </span>
+            )}
+          </div>
+        )}
+
+        {running && heard && (
+          <p
+            dir="ltr"
+            className="rounded-xl border border-white/[0.07] bg-ink-3/60 px-3.5 py-2.5 text-left text-[13px] font-light leading-relaxed text-mist"
+          >
+            {heard}
+          </p>
+        )}
 
         {!running ? (
           <button
