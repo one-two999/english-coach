@@ -28,6 +28,7 @@ export default function LiveSessionModal({
   const [listening, setListening] = useState(false);
   const [sttReady, setSttReady] = useState(false);
   const recRef = useRef<any>(null);
+  const [log, setLog] = useState<string>("");
 
   useEffect(() => {
     const SR =
@@ -66,6 +67,7 @@ export default function LiveSessionModal({
       /* انتهى */
     }
     recRef.current = null;
+    setLog("");
   }, []);
 
   useEffect(() => {
@@ -199,6 +201,9 @@ export default function LiveSessionModal({
 
   /** يسمعك عبر متصفحك ويرسل كلامك لأليكس */
   function toggleListen() {
+    const note = (m: string) =>
+      setLog((p) => (p ? p + " ← " : "") + m);
+
     if (listening) {
       try {
         recRef.current?.stop?.();
@@ -209,12 +214,15 @@ export default function LiveSessionModal({
       return;
     }
 
+    setLog("");
     const SR =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SR) {
+      note("لا يوجد SpeechRecognition");
       setError("متصفحك ما يدعم التعرّف على الكلام. اكتب في الخانة تحت.");
       return;
     }
+    note("وُجد المحرك");
 
     const rec = new SR();
     rec.lang = "en-US";
@@ -225,6 +233,7 @@ export default function LiveSessionModal({
     let finalText = "";
 
     rec.onstart = () => {
+      note("بدأ");
       setListening(true);
       setHearing(true);
       setError("");
@@ -239,6 +248,7 @@ export default function LiveSessionModal({
       setHeard((finalText + " " + interim).trim());
     };
     rec.onerror = (ev: any) => {
+      note("خطأ: " + String(ev?.error ?? "?"));
       setListening(false);
       setHearing(false);
       if (ev?.error === "not-allowed") {
@@ -248,6 +258,7 @@ export default function LiveSessionModal({
       }
     };
     rec.onend = () => {
+      note("انتهى");
       setListening(false);
       setHearing(false);
       if (finalText.trim()) send(finalText);
@@ -255,8 +266,11 @@ export default function LiveSessionModal({
 
     recRef.current = rec;
     try {
+      note("أطلب التشغيل");
       rec.start();
+      note("أُرسل الطلب");
     } catch (e) {
+      note("رُفض: " + ((e as Error)?.name || "?"));
       setError(
         "تعذّر تشغيل الاستماع: " +
           ((e as Error)?.message || "غير معروف") +
@@ -340,6 +354,15 @@ export default function LiveSessionModal({
             />
             {listening ? "يسمعك… اضغط لما تخلص" : "اضغط وتكلم"}
           </button>
+        )}
+
+        {running && log && (
+          <p
+            dir="rtl"
+            className="rounded-xl border border-white/[0.07] bg-ink-3/60 px-3.5 py-2.5 text-[11.5px] font-light leading-relaxed text-mist"
+          >
+            {log}
+          </p>
         )}
 
         {running && !sttReady && (
