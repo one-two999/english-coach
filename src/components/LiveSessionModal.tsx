@@ -4,7 +4,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Modal, { ModalHead } from "./Modal";
 import type { Topic } from "@/lib/topics";
 
-type State = "idle" | "connecting" | "live" | "demo";
+type State = "idle" | "waiting" | "connecting" | "live" | "demo";
+
+/** أطول جلسة — لازم تطابق SEAT_MS في src/lib/seat.ts */
+const SEAT_SECONDS = 5 * 60;
+
+/** معرّف ثابت للزائر داخل هذا المتصفح، يحجز له مكانه في الصف */
+function visitorId(): string {
+  const KEY = "tklm.seat.id";
+  try {
+    const found = localStorage.getItem(KEY);
+    if (found) return found;
+    const made = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    localStorage.setItem(KEY, made);
+    return made;
+  } catch {
+    return Math.random().toString(36).slice(2);
+  }
+}
 
 export default function LiveSessionModal({
   topic,
@@ -16,6 +33,10 @@ export default function LiveSessionModal({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const sessionRef = useRef<any>(null);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const beatRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const queueRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const idRef = useRef<string>("");
+  const leftRef = useRef(false);
 
   const [state, setState] = useState<State>("idle");
   const [error, setError] = useState("");
@@ -26,15 +47,49 @@ export default function LiveSessionModal({
   const [heard, setHeard] = useState("");
   const [muted, setMuted] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [place, setPlace] = useState(0);
+  const [wait, setWait] = useState(0);
+  const [ended, setEnded] = useState(false);
 
   const open = Boolean(topic);
   const running = state === "live" || state === "demo";
+  const left = Math.max(0, SEAT_SECONDS - seconds);
+
+  /** يبلّغ السيرفر أن المقعد صار فاضياً ليدخل اللي بعده فوراً */
+  const leaveSeat = useCallback(() => {
+    const id = idRef.current;
+    if (!id || leftRef.current) return;
+    leftRef.current = true;
+    const payload = JSON.stringify({ action: "leave", id });
+    try {
+      // sendBeacon يصل حتى لو أُغلقت الصفحة في نفس اللحظة
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon("/api/v1/seat", new Blob([payload], { type: "application/json" }));
+        return;
+      }
+    } catch {
+      /* نكمل بالطريقة العادية */
+    }
+    fetch("/api/v1/seat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: payload,
+      keepalive: true,
+    }).catch(() => {});
+  }, []);
 
   const teardown = useCallback(async () => {
-    if (tickRef.current) {
-      clearInterval(tickRef.current);
-      tickRef.current = null;
+    for (const r of [tickRef, beatRef]) {
+      if (r.current) {
+        clearInterval(r.current);
+        r.current = null;
+      }
     }
+    if (queueRef.current) {
+      clearTimeout(queueRef.current);
+      queueRef.current = null;
+    }
+    leaveSeat();
     try {
       await sessionRef.current?.stop?.();
     } catch {
@@ -50,7 +105,9 @@ export default function LiveSessionModal({
     setError("");
     setSilent(false);
     setMuted(false);
-  }, []);
+    setPlace(0);
+    setWait(0);
+  }, [leaveSeat]);
 
   useEffect(() => {
     if (!open) teardown();
@@ -67,19 +124,37 @@ export default function LiveSessionModal({
       } catch {
         /* الصفحة تُغلق على أي حال */
       }
+      leaveSeat();
     };
     window.addEventListener("beforeunload", bye);
     return () => window.removeEventListener("beforeunload", bye);
-  }, []);
+  }, [leaveSeat]);
 
   useEffect(() => {
     if (!running) return;
     tickRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
+    // نبضة تقول للسيرفر إن المقعد لا يزال مستعملاً
+    beatRef.current = setInterval(() => {
+      fetch("/api/v1/seat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "beat", id: idRef.current }),
+      }).catch(() => {});
+    }, 10_000);
     return () => {
-      if (tickRef.current) clearInterval(tickRef.current);
-      tickRef.current = null;
+      for (const r of [tickRef, beatRef]) {
+        if (r.current) clearInterval(r.current);
+        r.current = null;
+      }
     };
   }, [running]);
+
+  // المقعد مشترك، فننهي الجلسة تلقائياً عند انتهاء وقتها
+  useEffect(() => {
+    if (!running || left > 0) return;
+    setEnded(true);
+    void teardown();
+  }, [running, left, teardown]);
 
   /** يعيد تشغيل الفيديو ويرفع صوته — الآيفون يكتمه عند فتح الميكروفون */
   const revive = useCallback(() => {
@@ -95,77 +170,133 @@ export default function LiveSessionModal({
     }
   }, []);
 
-  async function start() {
+  /** يطلب المقعد. يرجّع true إذا صار لنا، أو false ودخلنا الصف */
+  const takeSeat = useCallback(async (): Promise<boolean> => {
+    if (!idRef.current) idRef.current = visitorId();
+    leftRef.current = false;
+
+    const res = await fetch("/api/v1/seat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "join", id: idRef.current }),
+    });
+    const json = await res.json();
+    const seat = json?.data;
+
+    if (seat?.status === "mine") return true;
+
+    if (seat?.status === "full") {
+      throw new Error("الصف ممتلئ الحين. جرّب بعد عشر دقائق.");
+    }
+
+    setPlace(seat?.position ?? 1);
+    setWait(seat?.waitSeconds ?? 0);
+    setState("waiting");
+    return false;
+  }, []);
+
+  /** يفتح البث فعلياً — يُستدعى فقط بعد ما يصير المقعد لنا */
+  const connect = useCallback(async () => {
     if (!topic) return;
-    setError("");
     setState("connecting");
 
-    try {
-      const res = await fetch("/api/v1/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "start", topicId: topic.id }),
-      });
-      const json = await res.json();
+    const res = await fetch("/api/v1/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "start", topicId: topic.id, id: idRef.current }),
+    });
+    const json = await res.json();
 
-      if (!res.ok) {
-        const raw = String(json?.message ?? "");
-        if (/sandbox session limit|session limit reached/i.test(raw)) {
-          throw new Error(
-            "فيه جلسة قديمة لسه مفتوحة عند المزوّد. خطتك تسمح بجلسة وحدة في نفس الوقت — انتظر دقيقة ثم جرّب."
-          );
-        }
-        throw new Error(raw || "تعذّر فتح الجلسة");
+    if (!res.ok) {
+      const raw = String(json?.message ?? "");
+      if (/sandbox session limit|session limit reached/i.test(raw)) {
+        throw new Error(
+          "فيه جلسة قديمة لسه مفتوحة عند المزوّد. انتظر دقيقة ثم جرّب."
+        );
       }
+      throw new Error(raw || "تعذّر فتح الجلسة");
+    }
 
-      setSilent(json.data?.hasContext === false);
+    setSilent(json.data?.hasContext === false);
 
-      if (json.data?.demo || !json.data?.sessionToken) {
-        setState("demo");
+    if (json.data?.demo || !json.data?.sessionToken) {
+      setState("demo");
+      return;
+    }
+
+    const sdk = await import("@heygen/liveavatar-web-sdk");
+    const { LiveAvatarSession, SessionEvent, SessionState, AgentEventsEnum } = sdk;
+
+    // إعدادات بسيطة: المكتبة تفتح الميكروفون وتدير الاستماع بنفسها
+    const session = new LiveAvatarSession(json.data.sessionToken, {
+      apiUrl: "https://api.liveavatar.com",
+      autoKeepAlive: true,
+    } as any);
+    sessionRef.current = session;
+
+    session.on(SessionEvent.SESSION_STREAM_READY, () => {
+      if (videoRef.current) {
+        session.attach(videoRef.current);
+        revive();
+      }
+      setState("live");
+    });
+    session.on(SessionEvent.SESSION_STATE_CHANGED, (st: any) => {
+      if (st === SessionState.DISCONNECTED) setState("idle");
+    });
+    session.on(AgentEventsEnum.AVATAR_SPEAK_STARTED, () => setSpeaking(true));
+    session.on(AgentEventsEnum.AVATAR_SPEAK_ENDED, () => setSpeaking(false));
+    session.on(AgentEventsEnum.USER_SPEAK_STARTED, () => setHearing(true));
+    session.on(AgentEventsEnum.USER_SPEAK_ENDED, () => setHearing(false));
+    session.on(AgentEventsEnum.USER_TRANSCRIPTION, (e: any) => {
+      const t = String(e?.text ?? "").trim();
+      if (t) setHeard(t);
+    });
+
+    await session.start();
+    if (videoRef.current) session.attach(videoRef.current);
+    setState("live");
+
+    // الآيفون يوقف التشغيل ويخفض الصوت لحظة فتح الميكروفون،
+    // فنعيد تشغيله عدة مرات بعد أن يستقر وضع الصوت.
+    revive();
+    [400, 1200, 2500].forEach((ms) => setTimeout(revive, ms));
+  }, [topic, revive]);
+
+  /** محاولة واحدة: مقعد ثم بث. في الصف نعيدها كل خمس ثوانٍ. */
+  const attempt = useCallback(async function run(): Promise<void> {
+    try {
+      setError("");
+      setEnded(false);
+      const mine = await takeSeat();
+      if (!mine) {
+        queueRef.current = setTimeout(() => void run(), 5000);
         return;
       }
-
-      const sdk = await import("@heygen/liveavatar-web-sdk");
-      const { LiveAvatarSession, SessionEvent, SessionState, AgentEventsEnum } = sdk;
-
-      // إعدادات بسيطة: المكتبة تفتح الميكروفون وتدير الاستماع بنفسها
-      const session = new LiveAvatarSession(json.data.sessionToken, {
-        apiUrl: "https://api.liveavatar.com",
-        autoKeepAlive: true,
-      } as any);
-      sessionRef.current = session;
-
-      session.on(SessionEvent.SESSION_STREAM_READY, () => {
-        if (videoRef.current) {
-          session.attach(videoRef.current);
-          revive();
-        }
-        setState("live");
-      });
-      session.on(SessionEvent.SESSION_STATE_CHANGED, (s: any) => {
-        if (s === SessionState.DISCONNECTED) setState("idle");
-      });
-      session.on(AgentEventsEnum.AVATAR_SPEAK_STARTED, () => setSpeaking(true));
-      session.on(AgentEventsEnum.AVATAR_SPEAK_ENDED, () => setSpeaking(false));
-      session.on(AgentEventsEnum.USER_SPEAK_STARTED, () => setHearing(true));
-      session.on(AgentEventsEnum.USER_SPEAK_ENDED, () => setHearing(false));
-      session.on(AgentEventsEnum.USER_TRANSCRIPTION, (e: any) => {
-        const t = String(e?.text ?? "").trim();
-        if (t) setHeard(t);
-      });
-
-      await session.start();
-      if (videoRef.current) session.attach(videoRef.current);
-      setState("live");
-
-      // الآيفون يوقف التشغيل ويخفض الصوت لحظة فتح الميكروفون،
-      // فنعيد تشغيله عدة مرات بعد أن يستقر وضع الصوت.
-      revive();
-      [400, 1200, 2500].forEach((ms) => setTimeout(revive, ms));
+      await connect();
     } catch (e) {
+      // ما نخلي المقعد محجوزاً على فشل — نرجّعه فوراً لمن بعدنا
+      leaveSeat();
       setError((e as Error).message || "فشل الاتصال");
       setState("idle");
     }
+  }, [takeSeat, connect, leaveSeat]);
+
+  function start() {
+    setSeconds(0);
+    void attempt();
+  }
+
+  /** يخرج من الصف ويرجع للبداية */
+  function leaveQueue() {
+    if (queueRef.current) {
+      clearTimeout(queueRef.current);
+      queueRef.current = null;
+    }
+    leaveSeat();
+    setPlace(0);
+    setWait(0);
+    setState("idle");
   }
 
   /** يرسل النص ليرد عليه أليكس — وليس ليردده حرفياً */
@@ -196,8 +327,17 @@ export default function LiveSessionModal({
 
   if (!topic) return null;
 
-  const mm = String(Math.floor(seconds / 60)).padStart(2, "0");
-  const ss = String(seconds % 60).padStart(2, "0");
+  const mm = String(Math.floor(left / 60)).padStart(2, "0");
+  const ss = String(left % 60).padStart(2, "0");
+  const lastMinute = running && left <= 60;
+
+  /** «دقيقتين» أوضح من «١٢٠ ثانية» */
+  const human = (sec: number) => {
+    if (sec <= 60) return "أقل من دقيقة";
+    const m = Math.ceil(sec / 60);
+    if (m === 2) return "دقيقتين تقريباً";
+    return `${m} دقائق تقريباً`;
+  };
 
   return (
     <Modal open={open} onClose={onClose} wide>
@@ -218,13 +358,48 @@ export default function LiveSessionModal({
                 <span className="h-1.5 w-1.5 rounded-full bg-champagne" />
                 مباشر
               </span>
-              <span className="absolute end-3 top-3 rounded-full bg-ink/70 px-2.5 py-1 text-[10.5px] font-light text-mist backdrop-blur">
-                {mm}:{ss}
+              <span
+                className={
+                  "absolute end-3 top-3 rounded-full bg-ink/70 px-2.5 py-1 text-[10.5px] font-light backdrop-blur " +
+                  (lastMinute ? "text-champagne" : "text-mist")
+                }
+              >
+                باقي {mm}:{ss}
               </span>
             </>
           )}
 
-          {state !== "live" && (
+          {state === "waiting" && (
+            <div className="absolute inset-0 grid place-items-center p-6 text-center">
+              <div>
+                <div className="mx-auto mb-3 flex items-end justify-center gap-1">
+                  {[0, 1, 2].map((i) => (
+                    <span
+                      key={i}
+                      className="h-1.5 w-1.5 animate-pulse rounded-full bg-champagne/70"
+                      style={{ animationDelay: `${i * 220}ms` }}
+                    />
+                  ))}
+                </div>
+                <p className="text-[15px] font-medium text-paper">
+                  فيه شخص يتدرب الحين
+                </p>
+                <p className="mt-1.5 text-[12.5px] font-light leading-relaxed text-mist">
+                  {place <= 1
+                    ? "إنت التالي على الدور."
+                    : `قدامك ${place - 1} ${place - 1 === 1 ? "شخص" : "أشخاص"}.`}
+                </p>
+                <p className="mt-1 text-[12.5px] font-light text-champagne/80">
+                  دورك بعد {human(wait)}
+                </p>
+                <p className="mt-3 text-[11.5px] font-light leading-relaxed text-mist/60">
+                  خلّ الصفحة مفتوحة — بندخلك تلقائياً أول ما يخلص.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {state !== "live" && state !== "waiting" && (
             <div className="absolute inset-0 grid place-items-center p-6 text-center">
               <div>
                 <p className="text-[15px] font-medium text-paper">
@@ -232,6 +407,9 @@ export default function LiveSessionModal({
                 </p>
                 <p className="mt-1.5 text-[12.5px] font-light leading-relaxed text-mist">
                   اضغط ابدأ واسمح بالميكروفون، وبعدها تكلم على طبيعتك.
+                </p>
+                <p className="mt-2 text-[11.5px] font-light leading-relaxed text-mist/60">
+                  كل جلسة خمس دقائق، والمقعد مشترك بين الزوار.
                 </p>
               </div>
             </div>
@@ -286,7 +464,14 @@ export default function LiveSessionModal({
           </p>
         )}
 
-        {!running ? (
+        {state === "waiting" ? (
+          <button
+            onClick={leaveQueue}
+            className="w-full rounded-xl border border-white/10 py-3.5 text-[14px] font-medium text-mist transition hover:border-white/25 hover:text-paper"
+          >
+            اخرج من الصف
+          </button>
+        ) : !running ? (
           <button
             onClick={start}
             disabled={state === "connecting"}
@@ -328,6 +513,12 @@ export default function LiveSessionModal({
               أرسل
             </button>
           </div>
+        )}
+
+        {ended && !running && (
+          <p className="rounded-xl border border-champagne/15 bg-champagne/[0.04] px-3.5 py-2.5 text-[12.5px] font-light leading-relaxed text-champagne/90">
+            خلصت الخمس دقائق ودخل اللي بعدك. تقدر تبدأ جلسة جديدة متى ما تبي.
+          </p>
         )}
 
         {error && (

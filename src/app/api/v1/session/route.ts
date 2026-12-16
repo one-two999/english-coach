@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit, visitorKey } from "@/lib/ratelimit";
 import { ensureContext } from "@/lib/context";
+import { claim } from "@/lib/seat";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +13,8 @@ type Body = {
   action?: "start" | "speak";
   topicId?: string;
   text?: string;
+  /** معرّف الزائر في هذه الجلسة — يحجز المقعد الوحيد */
+  id?: string;
 };
 
 /**
@@ -82,6 +85,33 @@ export async function POST(request: NextRequest) {
   }
 
   // ---- start ----
+  // مقعد واحد فقط متاح في الخطة الحالية: لا نفتح جلسة عند المزوّد
+  // إلا لمن يملك المقعد، وإلا يدخل الصف بدل ما يطلع له خطأ.
+  const seatId = (body.id ?? "").trim();
+  if (seatId) {
+    const seat = claim(seatId);
+    if (seat.status === "queued") {
+      return NextResponse.json(
+        {
+          code: 4091,
+          message: "فيه شخص يتدرب الحين",
+          data: seat,
+        },
+        { status: 409 }
+      );
+    }
+    if (seat.status === "full") {
+      return NextResponse.json(
+        {
+          code: 4092,
+          message: "الصف ممتلئ الحين. جرّب بعد شوي.",
+          data: seat,
+        },
+        { status: 409 }
+      );
+    }
+  }
+
   if (!key) {
     return NextResponse.json({
       code: 1000,
