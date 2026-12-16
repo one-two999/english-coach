@@ -62,6 +62,29 @@ export default function LiveSessionModal({
 
   useEffect(() => () => void teardown(), [teardown]);
 
+  // الجلسة تبقى حية عند المزوّد لو خرج الزائر بدون إنهاء،
+  // وخطة التجربة تسمح بجلسة واحدة فقط — فنغلقها عند مغادرة الصفحة.
+  useEffect(() => {
+    const bye = () => {
+      try {
+        sessionRef.current?.stop?.();
+      } catch {
+        /* الصفحة تُغلق على أي حال */
+      }
+    };
+    window.addEventListener("pagehide", bye);
+    window.addEventListener("beforeunload", bye);
+    const onHide = () => {
+      if (document.visibilityState === "hidden") bye();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("pagehide", bye);
+      window.removeEventListener("beforeunload", bye);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, []);
+
   useEffect(() => {
     if (!running) return;
     tickRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
@@ -98,7 +121,15 @@ export default function LiveSessionModal({
         body: JSON.stringify({ action: "start", topicId: topic.id }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json?.message || "تعذّر فتح الجلسة");
+      if (!res.ok) {
+        const raw = String(json?.message ?? "");
+        if (/sandbox session limit|session limit reached/i.test(raw)) {
+          throw new Error(
+            "فيه جلسة قديمة لسه مفتوحة عند المزوّد. خطتك تسمح بجلسة وحدة في نفس الوقت، فانتظر دقيقة لين تنتهي بنفسها ثم جرّب."
+          );
+        }
+        throw new Error(raw || "تعذّر فتح الجلسة");
+      }
 
       setSilent(json.data?.hasContext === false);
 
@@ -254,11 +285,7 @@ export default function LiveSessionModal({
               />
               {hearing ? "يسمعك الآن…" : muted ? "الميكروفون مكتوم" : "في انتظار صوتك"}
             </span>
-            {vcState && (
-              <span className="shrink-0 text-[10.5px] font-light text-mist/50">
-                {vcState}
-              </span>
-            )}
+
           </div>
         )}
 
