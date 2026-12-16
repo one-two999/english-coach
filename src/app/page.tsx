@@ -2,6 +2,7 @@
 
 import TopicIcon from "@/components/TopicIcon";
 import { useEffect, useState } from "react";
+import { readProgress, humanMinutes, type Progress } from "@/lib/progress";
 import { BRAND } from "@/lib/brand";
 import { TOPICS, type Topic } from "@/lib/topics";
 import LiveSessionModal from "@/components/LiveSessionModal";
@@ -15,12 +16,36 @@ const OPENERS = [
 
 export default function Page() {
   const [topic, setTopic] = useState<Topic | null>(null);
+  const [me, setMe] = useState<Progress | null>(null);
+
+  // التقدّم محفوظ في المتصفح، فنقرأه بعد ما تفتح الصفحة
+  useEffect(() => {
+    if (topic) return;
+    const p = readProgress();
+    setMe(p.sessions > 0 ? p : null);
+  }, [topic]);
 
   return (
     <div className="min-h-screen">
       <Nav />
       <Banner />
       <Hero onStart={() => setTopic(TOPICS[0])} />
+      {me && (
+        <section className="border-b border-white/5 px-5 py-4">
+          <p className="mx-auto max-w-4xl text-[12.5px] font-light leading-relaxed text-mist">
+            تدرّبت <span className="text-paper">{me.sessions}</span> جلسة،
+            بمجموع <span className="text-paper">{humanMinutes(me.seconds)}</span>
+            {me.streak > 1 && (
+              <>
+                {" "}
+                · <span className="text-champagne">{me.streak} أيام</span> على
+                التوالي
+              </>
+            )}
+          </p>
+        </section>
+      )}
+
       <Topics onPick={setTopic} />
       <Foot />
 

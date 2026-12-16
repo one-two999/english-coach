@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { addSession, humanMinutes } from "@/lib/progress";
 import Modal, { ModalHead } from "./Modal";
 import type { Topic } from "@/lib/topics";
 
@@ -81,6 +82,8 @@ export default function LiveSessionModal({
   const [remembered, setRemembered] = useState(false);
   /** إشارة قصيرة بعد كل جولة: هل أليكس يتذكر اللي قبلها */
   const [resumeNote, setResumeNote] = useState<"" | "ok" | "fail">("");
+  /** تقدّم الزائر بعد ما تنتهي جلسته */
+  const [done, setDone] = useState<ReturnType<typeof addSession> | null>(null);
   /** آخر جملة قالها أليكس — تظهر مكتوبة تحت الفيديو */
   const [said, setSaid] = useState("");
   /** جملك في الجولة الحالية، تُعرض في الوقفة */
@@ -197,8 +200,9 @@ export default function LiveSessionModal({
   useEffect(() => {
     if (!running || left > 0) return;
     setEnded(true);
+    setDone(addSession(seconds));
     void teardown();
-  }, [running, left, teardown]);
+  }, [running, left, seconds, teardown]);
 
   /**
    * يلتقط آخر إطار ظاهر من الفيديو.
@@ -417,6 +421,7 @@ export default function LiveSessionModal({
     setSaid("");
     setRoundLines([]);
     setResumeNote("");
+    setDone(null);
     void attempt();
   }
 
@@ -725,7 +730,11 @@ export default function LiveSessionModal({
               {muted ? "تشغيل الميكروفون" : "كتم الميكروفون"}
             </button>
             <button
-              onClick={teardown}
+              onClick={() => {
+                // جلسة قصيرة جداً ما تُحسب تدريباً
+                if (seconds > 20) setDone(addSession(seconds));
+                void teardown();
+              }}
               className="flex-1 rounded-xl bg-white/[0.06] py-3 text-[13.5px] font-medium text-paper transition hover:bg-white/10"
             >
               إنهاء
@@ -752,10 +761,32 @@ export default function LiveSessionModal({
           </div>
         )}
 
-        {ended && !running && (
-          <p className="rounded-xl border border-champagne/15 bg-champagne/[0.04] px-3.5 py-2.5 text-[12.5px] font-light leading-relaxed text-champagne/90">
-            خلصت الخمس دقائق ودخل اللي بعدك. تقدر تبدأ جلسة جديدة متى ما تبي.
-          </p>
+        {done && !running && (
+          <div className="rounded-xl border border-champagne/15 bg-champagne/[0.04] px-4 py-3.5">
+            {ended && (
+              <p className="text-[12.5px] font-light leading-relaxed text-champagne/90">
+                خلص وقتك ودخل اللي بعدك في الدور.
+              </p>
+            )}
+            <p
+              className={
+                "text-[12.5px] font-light leading-[1.9] text-mist " +
+                (ended ? "mt-2" : "")
+              }
+            >
+              صار لك <span className="text-paper">{done.sessions}</span> جلسة،
+              ومجموع تدريبك{" "}
+              <span className="text-paper">{humanMinutes(done.seconds)}</span>.
+              {done.streak > 1 && (
+                <>
+                  {" "}
+                  وتدرّبت{" "}
+                  <span className="text-champagne">{done.streak} أيام</span> على
+                  التوالي — لا تكسرها بكرة.
+                </>
+              )}
+            </p>
+          </div>
         )}
 
         {error && !running && (

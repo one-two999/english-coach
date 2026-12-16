@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { rateLimit, visitorKey } from "@/lib/ratelimit";
 import { ensureContext, recapContext, type Line } from "@/lib/context";
 import { claim } from "@/lib/seat";
+import { track } from "@/lib/stats";
+import { topicById } from "@/lib/topics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -98,6 +100,7 @@ export async function POST(request: NextRequest) {
   if (seatId) {
     const seat = claim(seatId);
     if (seat.status === "queued") {
+      track({ kind: "queued", visitor: seatId });
       return NextResponse.json(
         {
           code: 4091,
@@ -195,6 +198,7 @@ export async function POST(request: NextRequest) {
       } catch {
         /* ليس JSON */
       }
+      track({ kind: "error" });
       return NextResponse.json(
         { code: res.status, message, data: null },
         { status: res.status }
@@ -210,6 +214,13 @@ export async function POST(request: NextRequest) {
         { status: 500 }
       );
     }
+
+    track({
+      kind: "session",
+      topic: topicById(body.topicId).id,
+      visitor: seatId,
+      renewal: recap.length > 0,
+    });
 
     return NextResponse.json({
       code: 1000,
