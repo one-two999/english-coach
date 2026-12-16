@@ -143,8 +143,9 @@ export default function LiveSessionModal({
       const session = new LiveAvatarSession(json.data.sessionToken, {
         apiUrl: "https://api.liveavatar.com",
         autoKeepAlive: true,
-        // نعتمد على التعرّف داخل متصفح الزائر، فلا نفتح مساراً صوتياً ثانياً
-        voiceChat: { defaultMuted: true },
+        // لا نفتح ميكروفون البث إطلاقاً: على الآيفون يحجزه عن المتصفح،
+        // ونحن نعتمد على التعرّف داخل متصفح الزائر.
+        voiceChat: { autoStart: false, defaultMuted: true },
       } as any);
       sessionRef.current = session;
 
@@ -255,8 +256,12 @@ export default function LiveSessionModal({
     recRef.current = rec;
     try {
       rec.start();
-    } catch {
-      setError("تعذّر تشغيل الاستماع. جرّب مرة ثانية.");
+    } catch (e) {
+      setError(
+        "تعذّر تشغيل الاستماع: " +
+          ((e as Error)?.message || "غير معروف") +
+          ". جرّب مرة ثانية أو اكتب في الخانة."
+      );
       setListening(false);
     }
   }
