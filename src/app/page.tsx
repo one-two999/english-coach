@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { BRAND } from "@/lib/brand";
 import { TOPICS, type Topic } from "@/lib/topics";
 import LiveSessionModal from "@/components/LiveSessionModal";
-import ApiDocsModal from "@/components/ApiDocsModal";
 
 const OPENERS = [
   "So, what did you do today?",
@@ -15,7 +14,6 @@ const OPENERS = [
 
 export default function Page() {
   const [topic, setTopic] = useState<Topic | null>(null);
-  const [docs, setDocs] = useState(false);
 
   return (
     <div className="min-h-screen">
@@ -23,10 +21,9 @@ export default function Page() {
       <Banner />
       <Hero onStart={() => setTopic(TOPICS[0])} />
       <Topics onPick={setTopic} />
-      <Foot onDocs={() => setDocs(true)} />
+      <Foot />
 
       <LiveSessionModal topic={topic} onClose={() => setTopic(null)} />
-      <ApiDocsModal open={docs} onClose={() => setDocs(false)} />
     </div>
   );
 }
@@ -155,24 +152,16 @@ function Topics({ onPick }: { onPick: (t: Topic) => void }) {
   );
 }
 
-function Foot({ onDocs }: { onDocs: () => void }) {
+function Foot() {
   return (
     <footer className="border-t border-white/5 px-5 py-10">
-      <div className="mx-auto flex max-w-4xl items-start justify-between gap-4">
-        <div className="space-y-1.5">
-          <p className="text-[12px] font-light text-mist/60">
-            {BRAND.name} — تدرّب متى ما تبي، بدون حساب وبدون مقابل.
-          </p>
-          <p className="text-[12px] font-light text-mist/45">
-            تطوير وبرمجة <span className="text-champagne/70">Sami</span>
-          </p>
-        </div>
-        <button
-          onClick={onDocs}
-          className="shrink-0 text-[12px] font-light text-mist/60 transition hover:text-mist"
-        >
-          للمطورين
-        </button>
+      <div className="mx-auto max-w-4xl space-y-1.5">
+        <p className="text-[12px] font-light text-mist/60">
+          {BRAND.name} — تدرّب متى ما تبي، بدون حساب وبدون مقابل.
+        </p>
+        <p className="text-[12px] font-light text-mist/45">
+          تطوير وبرمجة <span className="text-champagne/70">Sami</span>
+        </p>
       </div>
     </footer>
   );
