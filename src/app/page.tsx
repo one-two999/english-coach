@@ -33,7 +33,7 @@ export default function Page() {
       <Hero onStart={() => setTopic(TOPICS[0])} />
       {me && (
         <section className="border-b border-white/5 px-5 py-4">
-          <p className="mx-auto max-w-4xl text-[12.5px] font-light leading-relaxed text-mist">
+          <p className="mx-auto max-w-4xl text-center text-[12.5px] font-light leading-relaxed text-mist">
             تدرّبت <span className="text-paper">{me.sessions}</span> جلسة،
             بمجموع <span className="text-paper">{humanMinutes(me.seconds)}</span>
             {me.streak > 1 && (
