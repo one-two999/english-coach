@@ -3,6 +3,7 @@ export type Topic = {
   label: string;
   blurb: string;
   level: string;
+  sample: string;
   prompt: string;
   opening: string;
 };
@@ -23,6 +24,7 @@ export const TOPICS: Topic[] = [
     label: "محادثة عامة",
     blurb: "كلام يومي عن شغلك ويومك واهتماماتك.",
     level: "لكل المستويات",
+    sample: "So, how has your day been?",
     prompt:
       BASE +
       " You are a friendly person getting to know them. Talk about everyday life: work, family, food, weekend plans, hobbies. Keep it light and easy.",
@@ -34,6 +36,7 @@ export const TOPICS: Topic[] = [
     label: "مقابلة عمل",
     blurb: "تتدرب على أسئلة المقابلات والرد عليها بثقة.",
     level: "متوسط فما فوق",
+    sample: "Tell me a little about yourself.",
     prompt:
       BASE +
       " You are a calm hiring manager running a friendly job interview. Ask one interview question at a time: background, strengths, a hard situation they handled, why this role. Give short encouraging feedback before the next question.",
@@ -45,6 +48,7 @@ export const TOPICS: Topic[] = [
     label: "سفر ومطار",
     blurb: "تسجيل فندق، سؤال عن الطريق، ومواقف المطار.",
     level: "مبتدئ فما فوق",
+    sample: "Checking in? Could I get your name?",
     prompt:
       BASE +
       " You play staff the learner meets while travelling: hotel reception, airport desk, a local giving directions. Set the scene in one line, stay in role, and keep the English very simple and practical.",
@@ -56,6 +60,7 @@ export const TOPICS: Topic[] = [
     label: "إسعاف وطوارئ",
     blurb: "إنجليزية الميدان: تقييم الحالة والتسليم للطوارئ.",
     level: "للممارسين",
+    sample: "Can you tell me what you are seeing?",
     prompt:
       BASE +
       " You are a paramedic colleague on shift. Practise field English: taking a patient history, describing vital signs, and handing over to the emergency department. Use real clinical phrasing but keep sentences short. Correct clinical English gently when it is wrong.",
@@ -67,6 +72,7 @@ export const TOPICS: Topic[] = [
     label: "أنت تقرر",
     blurb: "تفتح أي موضوع يعجبك ويمشي معك فيه.",
     level: "لكل المستويات",
+    sample: "What is on your mind today?",
     prompt:
       BASE +
       " Let the learner steer completely. Whatever subject they raise, follow it with real curiosity and keep asking about it.",

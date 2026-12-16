@@ -1,5 +1,6 @@
 "use client";
 
+import TopicIcon from "@/components/TopicIcon";
 import { useEffect, useState } from "react";
 import { BRAND } from "@/lib/brand";
 import { TOPICS, type Topic } from "@/lib/topics";
@@ -117,7 +118,79 @@ function Hero({ onStart }: { onStart: () => void }) {
   );
 }
 
+function TopicCard({
+  t,
+  onPick,
+  featured = false,
+}: {
+  t: Topic;
+  onPick: (t: Topic) => void;
+  featured?: boolean;
+}) {
+  return (
+    <button
+      onClick={() => onPick(t)}
+      className={[
+        "group flex w-full flex-col rounded-2xl bg-ink-2 text-start transition",
+        "ring-1 ring-white/[0.06] hover:ring-champagne/35",
+        featured ? "p-6 ring-champagne/25 sm:col-span-2" : "p-5",
+      ].join(" ")}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <TopicIcon
+            id={t.id}
+            className={[
+              "shrink-0 text-champagne/70 transition group-hover:text-champagne",
+              featured ? "h-7 w-7" : "h-[22px] w-[22px]",
+            ].join(" ")}
+          />
+          <h3
+            className={[
+              "font-medium text-paper",
+              featured ? "text-[18px]" : "text-[16px]",
+            ].join(" ")}
+          >
+            {t.label}
+          </h3>
+        </div>
+        {featured ? (
+          <span className="shrink-0 rounded-full bg-champagne/10 px-2.5 py-1 text-[10.5px] font-light text-champagne/90">
+            الأنسب للبداية
+          </span>
+        ) : (
+          <span className="shrink-0 pt-0.5 text-[11px] font-light text-mist/60">
+            {t.level}
+          </span>
+        )}
+      </div>
+
+      <p
+        className={[
+          "font-light leading-[1.8] text-mist",
+          featured ? "mt-3 text-[13.5px]" : "mt-2.5 text-[13px]",
+        ].join(" ")}
+      >
+        {t.blurb}
+      </p>
+
+      <p
+        dir="ltr"
+        className={[
+          "mt-auto border-s-2 border-champagne/25 ps-3 text-start font-light italic",
+          "text-mist/55 transition group-hover:text-mist/80",
+          featured ? "pt-0 mt-4 text-[13px]" : "mt-4 text-[12.5px]",
+        ].join(" ")}
+      >
+        “{t.sample}”
+      </p>
+    </button>
+  );
+}
+
 function Topics({ onPick }: { onPick: (t: Topic) => void }) {
+  const [first, ...rest] = TOPICS;
+
   return (
     <section id="topics" className="border-y border-white/5 bg-ink-2/40 px-5 py-16">
       <div className="mx-auto max-w-4xl">
@@ -125,26 +198,13 @@ function Topics({ onPick }: { onPick: (t: Topic) => void }) {
           على وش تتدرب اليوم؟
         </h2>
         <p className="mt-2 max-w-md text-[13.5px] font-light leading-[1.9] text-mist">
-          كل موضوع يغيّر شخصية أليكس وطريقة كلامه. اختر الموقف اللي تبي تتقنه.
+          كل موضوع يغيّر شخصية أليكس وطريقة كلامه، وتحت كل واحد أول جملة بيقولها لك.
         </p>
 
         <div className="mt-8 grid gap-3 sm:grid-cols-2">
-          {TOPICS.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => onPick(t)}
-              className="group rounded-2xl bg-ink-2 p-5 text-start ring-1 ring-white/[0.06] transition hover:ring-champagne/35"
-            >
-              <div className="flex items-baseline justify-between gap-3">
-                <h3 className="text-[16px] font-medium text-paper">{t.label}</h3>
-                <span className="shrink-0 text-[11px] font-light text-mist/70">
-                  {t.level}
-                </span>
-              </div>
-              <p className="mt-2 text-[13px] font-light leading-[1.8] text-mist">
-                {t.blurb}
-              </p>
-            </button>
+          <TopicCard t={first} onPick={onPick} featured />
+          {rest.map((t) => (
+            <TopicCard key={t.id} t={t} onPick={onPick} />
           ))}
         </div>
       </div>
