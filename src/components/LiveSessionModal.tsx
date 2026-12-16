@@ -64,8 +64,10 @@ export default function LiveSessionModal({
   const [ended, setEnded] = useState(false);
   const [renewing, setRenewing] = useState(false);
   const [remembered, setRemembered] = useState(false);
-  /** تشخيص مؤقت: كم سطر انسجل، وهل وصل للجلسة الجديدة */
-  const [diag, setDiag] = useState({ lines: 0, sent: -1, ok: false });
+  /** آخر جملة قالها أليكس — تظهر مكتوبة تحت الفيديو */
+  const [said, setSaid] = useState("");
+  /** جملك في الجولة الحالية، تُعرض في الوقفة */
+  const [roundLines, setRoundLines] = useState<string[]>([]);
 
   const open = Boolean(topic);
   const running = state === "live" || state === "demo";
@@ -126,6 +128,8 @@ export default function LiveSessionModal({
     setWait(0);
     setRenewing(false);
     setRemembered(false);
+    setSaid("");
+    setRoundLines([]);
     renewRef.current = 0;
     renewingRef.current = false;
     linesRef.current = [];
@@ -260,7 +264,6 @@ export default function LiveSessionModal({
     }
 
     const sentLines_ = isRenewal ? linesRef.current.slice(-12) : [];
-    const sentLines = sentLines_.length;
 
     const res = await fetch("/api/v1/session", {
       method: "POST",
@@ -289,14 +292,7 @@ export default function LiveSessionModal({
 
     setSilent(json.data?.hasContext === false);
     lastSessionRef.current = String(json.data?.sessionId ?? "");
-    if (isRenewal) {
-      setRemembered(Boolean(json.data?.remembered));
-      setDiag((d) => ({
-        ...d,
-        sent: sentLines,
-        ok: Boolean(json.data?.recapUsed),
-      }));
-    }
+    if (isRenewal) setRemembered(Boolean(json.data?.remembered));
 
     if (json.data?.demo || !json.data?.sessionToken) {
       setState("demo");
@@ -336,6 +332,9 @@ export default function LiveSessionModal({
           .finally(() => {
             renewingRef.current = false;
             setRenewing(false);
+            // الجولة الجديدة تبدأ بصفحة بيضاء
+            setRoundLines([]);
+            setSaid("");
           });
         return;
       }
@@ -351,14 +350,13 @@ export default function LiveSessionModal({
       if (!t) return;
       setHeard(t);
       linesRef.current.push({ who: "user", text: t });
-      setDiag((d) => ({ ...d, lines: linesRef.current.length }));
+      setRoundLines((r) => [...r, t].slice(-6));
     });
     session.on(AgentEventsEnum.AVATAR_TRANSCRIPTION, (e: any) => {
       const t = String(e?.text ?? "").trim();
-      if (t) {
-        linesRef.current.push({ who: "alex", text: t });
-        setDiag((d) => ({ ...d, lines: linesRef.current.length }));
-      }
+      if (!t) return;
+      setSaid(t);
+      linesRef.current.push({ who: "alex", text: t });
     });
 
     await session.start();
@@ -398,7 +396,8 @@ export default function LiveSessionModal({
     linesRef.current = [];
     setRenewing(false);
     setRemembered(false);
-    setDiag({ lines: 0, sent: -1, ok: false });
+    setSaid("");
+    setRoundLines([]);
     void attempt();
   }
 
@@ -544,23 +543,61 @@ export default function LiveSessionModal({
           />
 
           {renewing && (
-            <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-gradient-to-t from-ink/90 to-transparent px-4 pb-3 pt-10">
-              <span className="flex items-end gap-1">
-                {[0, 1, 2].map((i) => (
-                  <span
-                    key={i}
-                    className="h-1 w-1 animate-pulse rounded-full bg-champagne/80"
-                    style={{ animationDelay: `${i * 200}ms` }}
-                  />
-                ))}
-              </span>
-              <span className="text-[11.5px] font-light text-mist">
-                وقفة قصيرة… يكمل بعد ثواني
-              </span>
+            <div className="absolute inset-0 overflow-y-auto bg-ink/85 px-5 py-4 backdrop-blur-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-[12px] font-medium text-champagne">
+                  خلصت الجولة {renewRef.current}
+                </span>
+                <span className="flex items-end gap-1">
+                  {[0, 1, 2].map((i) => (
+                    <span
+                      key={i}
+                      className="h-1 w-1 animate-pulse rounded-full bg-champagne/70"
+                      style={{ animationDelay: `${i * 200}ms` }}
+                    />
+                  ))}
+                </span>
+              </div>
+
+              {roundLines.length > 0 ? (
+                <>
+                  <p className="mt-2.5 text-[11.5px] font-light text-mist/70">
+                    اللي قلته في هالجولة:
+                  </p>
+                  <ul dir="ltr" className="mt-1.5 space-y-1 text-left">
+                    {roundLines.map((l, i) => (
+                      <li
+                        key={i}
+                        className="border-s-2 border-champagne/25 ps-2.5 text-[12.5px] font-light leading-snug text-paper/90"
+                      >
+                        {l}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="mt-3 text-[12.5px] font-light leading-relaxed text-mist">
+                  ما سجّلنا لك كلام في هالجولة. قرّب الجوال وتكلم بصوت أوضح
+                  في الجولة الجاية.
+                </p>
+              )}
+
+              <p className="mt-3 text-[11px] font-light text-mist/55">
+                الجولة الجاية تبدأ بعد ثواني…
+              </p>
             </div>
           )}
 
-          {speaking && (
+          {state === "live" && said && !renewing && (
+            <p
+              dir="ltr"
+              className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/95 via-ink/80 to-transparent px-4 pb-3.5 pt-10 text-center text-[13.5px] font-light leading-snug text-paper"
+            >
+              {said}
+            </p>
+          )}
+
+          {speaking && !said && (
             <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-end gap-1 rounded-full bg-ink/70 px-3 py-2 backdrop-blur">
               {[0, 1, 2, 3].map((i) => (
                 <span
@@ -598,13 +635,6 @@ export default function LiveSessionModal({
                   : "تكلم وهو يسمعك"}
             </span>
           </div>
-        )}
-
-        {running && (
-          <p className="text-center text-[11px] font-light text-mist/45">
-            تشخيص — مسجّل: {diag.lines} سطر
-            {diag.sent >= 0 && ` · أُرسل: ${diag.sent} · الذاكرة: ${diag.ok ? "نجحت" : "فشلت"}`}
-          </p>
         )}
 
         {running && heard && (
