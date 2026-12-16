@@ -23,7 +23,6 @@ export default function Page() {
       <Banner />
       <Hero onStart={() => setTopic(TOPICS[0])} />
       <Topics onPick={setTopic} />
-      <HowItWorks />
       <Foot onDocs={() => setDocs(true)} />
 
       <LiveSessionModal topic={topic} onClose={() => setTopic(null)} />
@@ -151,41 +150,6 @@ function Topics({ onPick }: { onPick: (t: Topic) => void }) {
             </button>
           ))}
         </div>
-      </div>
-    </section>
-  );
-}
-
-function HowItWorks() {
-  const steps = [
-    {
-      t: "تختار موقفاً",
-      d: "مقابلة عمل، سفر، أو مجرد كلام عن يومك.",
-    },
-    {
-      t: "تتكلم بصوتك",
-      d: "يسمعك مثل ما أنت، بلكنتك وتردّدك وأخطائك.",
-    },
-    {
-      t: "يرد ويصحح",
-      d: "يجاوبك بصوته ويكمل الحوار، ويعيد جملتك مظبوطة بدون ما يحرجك.",
-    },
-  ];
-
-  return (
-    <section className="px-5 py-16">
-      <div className="mx-auto max-w-2xl">
-        <ol className="relative space-y-9 border-s border-white/10 ps-7">
-          {steps.map((s) => (
-            <li key={s.t} className="relative">
-              <span className="absolute -start-[33px] top-1.5 h-2.5 w-2.5 rounded-full bg-champagne" />
-              <h3 className="text-[17px] font-medium text-paper">{s.t}</h3>
-              <p className="mt-1.5 text-[14px] font-light leading-[1.85] text-mist">
-                {s.d}
-              </p>
-            </li>
-          ))}
-        </ol>
       </div>
     </section>
   );
