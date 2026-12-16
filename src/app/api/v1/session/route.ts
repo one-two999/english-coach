@@ -15,6 +15,8 @@ type Body = {
   text?: string;
   /** معرّف الزائر في هذه الجلسة — يحجز المقعد الوحيد */
   id?: string;
+  /** جلسة المزوّد السابقة — تُمرَّر ليتذكّر أليكس ما قيل قبل التجديد */
+  prevSessionId?: string;
 };
 
 /**
@@ -140,17 +142,41 @@ export async function POST(request: NextRequest) {
   if (contextId) persona.context_id = contextId;
   if (process.env.AVATAR_VOICE_ID) persona.voice_id = process.env.AVATAR_VOICE_ID;
 
-  try {
-    const res = await fetch(`${API_URL}/v1/sessions/token`, {
+  // جلسة المزوّد تنقطع كل دقيقتين في وضع sandbox. عند فتح البديلة
+  // نمرّر معرّف السابقة ليبني منها ذاكرة، فيكمل أليكس بدل ما يبدأ من
+  // الصفر. غير موثّق أنها تعمل في sandbox، فنعيد المحاولة بدونها
+  // إذا رفضها المزوّد بدل ما تفشل الجلسة كلها.
+  const prevSessionId = (body.prevSessionId ?? "").trim();
+
+  const tokenBody = (withMemory: boolean) => {
+    const payload: Record<string, unknown> = {
+      mode: "FULL",
+      avatar_id: avatarId,
+      avatar_persona: persona,
+      is_sandbox: sandbox,
+    };
+    if (withMemory && prevSessionId) {
+      payload.memory = { prev_session_id: prevSessionId };
+    }
+    return JSON.stringify(payload);
+  };
+
+  const ask = (withMemory: boolean) =>
+    fetch(`${API_URL}/v1/sessions/token`, {
       method: "POST",
       headers: { "X-API-KEY": key, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        mode: "FULL",
-        avatar_id: avatarId,
-        avatar_persona: persona,
-        is_sandbox: sandbox,
-      }),
+      body: tokenBody(withMemory),
     });
+
+  try {
+    let remembered = Boolean(prevSessionId);
+    let res = await ask(remembered);
+
+    if (!res.ok && remembered) {
+      // الذاكرة هي الشك الأول — نجرّب بدونها قبل ما نستسلم
+      remembered = false;
+      res = await ask(false);
+    }
 
     const text = await res.text();
 
@@ -187,6 +213,7 @@ export async function POST(request: NextRequest) {
         sessionId: parsed?.data?.session_id ?? null,
         sandbox,
         hasContext: Boolean(contextId),
+        remembered,
       },
     });
   } catch (err) {

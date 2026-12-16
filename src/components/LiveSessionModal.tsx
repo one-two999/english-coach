@@ -39,6 +39,8 @@ export default function LiveSessionModal({
   const leftRef = useRef(false);
   /** كم مرة جدّدنا جلسة المزوّد داخل نفس المقعد */
   const renewRef = useRef(0);
+  /** معرّف جلسة المزوّد الحالية — نمرّره للتالية لتبني منه ذاكرة */
+  const lastSessionRef = useRef<string>("");
   /** هل التجديد جارٍ الآن — يمنع تجديدين في نفس اللحظة */
   const renewingRef = useRef(false);
   /** آخر وقت متبقٍ، يقرأه معالج الانقطاع بدون ما يعيد بناء الجلسة */
@@ -57,6 +59,7 @@ export default function LiveSessionModal({
   const [wait, setWait] = useState(0);
   const [ended, setEnded] = useState(false);
   const [renewing, setRenewing] = useState(false);
+  const [remembered, setRemembered] = useState(false);
 
   const open = Boolean(topic);
   const running = state === "live" || state === "demo";
@@ -230,7 +233,13 @@ export default function LiveSessionModal({
     const res = await fetch("/api/v1/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "start", topicId: topic.id, id: idRef.current }),
+      body: JSON.stringify({
+        action: "start",
+        topicId: topic.id,
+        id: idRef.current,
+        // عند التجديد فقط: اربط الجلسة الجديدة بذاكرة السابقة
+        prevSessionId: isRenewal ? lastSessionRef.current : "",
+      }),
     });
     const json = await res.json();
 
@@ -245,6 +254,8 @@ export default function LiveSessionModal({
     }
 
     setSilent(json.data?.hasContext === false);
+    lastSessionRef.current = String(json.data?.sessionId ?? "");
+    if (isRenewal) setRemembered(Boolean(json.data?.remembered));
 
     if (json.data?.demo || !json.data?.sessionToken) {
       setState("demo");
@@ -332,7 +343,9 @@ export default function LiveSessionModal({
     setSeconds(0);
     renewRef.current = 0;
     renewingRef.current = false;
+    lastSessionRef.current = "";
     setRenewing(false);
+    setRemembered(false);
     void attempt();
   }
 
@@ -458,8 +471,8 @@ export default function LiveSessionModal({
                   اضغط ابدأ واسمح بالميكروفون، وبعدها تكلم على طبيعتك.
                 </p>
                 <p className="mt-2 text-[11.5px] font-light leading-relaxed text-mist/60">
-                  عندك ست دقائق، والدور مشترك بين الزوار. كل دقيقتين يبدأ
-                  أليكس من جديد بدون ما يتذكر اللي قبل.
+                  عندك ست دقائق، والدور مشترك بين الزوار. كل دقيقتين فيه
+                  وقفة قصيرة ويكمل.
                 </p>
               </div>
             </div>
@@ -479,7 +492,7 @@ export default function LiveSessionModal({
                 </div>
                 <p className="text-[13.5px] font-medium text-paper">لحظة، نكمل…</p>
                 <p className="mt-1 text-[11.5px] font-light text-mist">
-                  أليكس بيبدأ من جديد وما يتذكر اللي قبل
+                  {remembered ? "أليكس يتذكر كلامكم" : "ثواني ويرجع"}
                 </p>
               </div>
             </div>
