@@ -678,6 +678,29 @@ export default function LiveSessionModal({
           </p>
         )}
 
+        {!running && state !== "waiting" && (
+          <div className="flex items-start gap-3 rounded-xl border border-champagne/15 bg-champagne/[0.04] px-3.5 py-3">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.3}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+              className="mt-0.5 h-[18px] w-[18px] shrink-0 text-champagne/80"
+            >
+              <path d="M4 14v-2a8 8 0 0 1 16 0v2" />
+              <rect x="2.5" y="14" width="4.5" height="6.5" rx="2" />
+              <rect x="17" y="14" width="4.5" height="6.5" rx="2" />
+            </svg>
+            <p className="text-[12.5px] font-light leading-[1.85] text-champagne/90">
+              عندك سماعة بلوتوث أو AirPods؟ افصلها قبل ما تبدأ.
+              <span className="text-mist"> الآيفون يحوّلها لوضع مكالمة ويوقف البث.</span>
+            </p>
+          </div>
+        )}
+
         {state === "waiting" ? (
           <button
             onClick={leaveQueue}
