@@ -20,6 +20,7 @@ export default function Page() {
   return (
     <div className="min-h-screen">
       <Nav />
+      <Banner />
       <Hero onStart={() => setTopic(TOPICS[0])} />
       <Topics onPick={setTopic} />
       <HowItWorks />
@@ -51,6 +52,25 @@ function Nav() {
   );
 }
 
+function Banner() {
+  return (
+    <div className="halo relative overflow-hidden">
+      <img
+        src="/banner-1600.jpg"
+        srcSet="/banner-900.jpg 900w, /banner-1600.jpg 1600w"
+        sizes="100vw"
+        width={1600}
+        height={900}
+        alt="تكلّم — مدرّبك الشخصي للغة الإنجليزية. تتكلم إنجليزي بدون ما أحد يسمعك."
+        className="block w-full"
+        fetchPriority="high"
+        decoding="async"
+      />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-ink to-transparent" />
+    </div>
+  );
+}
+
 function Hero({ onStart }: { onStart: () => void }) {
   const [idx, setIdx] = useState(0);
   const [shown, setShown] = useState("");
@@ -70,29 +90,15 @@ function Hero({ onStart }: { onStart: () => void }) {
   }, [idx]);
 
   return (
-    <header className="halo relative overflow-hidden px-5 pb-20 pt-16 sm:pt-24">
+    <header className="relative px-5 pb-16 pt-10">
       <div className="relative mx-auto max-w-2xl text-center">
-        <div className="relative mx-auto mb-10 h-24 w-24">
-          <span className="breathe absolute inset-0 rounded-full bg-champagne/20 blur-xl" />
-          <span className="absolute inset-0 grid place-items-center rounded-full border border-champagne/25 bg-ink-2 text-[26px] font-light text-champagne">
-            A
-          </span>
-        </div>
-
-        <h1 className="text-[34px] font-semibold leading-[1.25] tracking-tight text-paper sm:text-[46px]">
-          تتكلم إنجليزي
-          <br />
-          بدون ما أحد يسمعك
-        </h1>
-
-        <p className="mx-auto mt-5 max-w-md text-[15px] font-light leading-[1.9] text-mist">
-          أليكس يسألك، ينتظر جوابك، ويرد عليك بصوته. تغلط براحتك — ما فيه أحد
-          يحكم عليك هنا.
+        <p className="text-[14px] font-light leading-[1.9] text-mist">
+          أليكس يسألك، ينتظر جوابك، ويرد عليك بصوته.
         </p>
 
         <div
           dir="ltr"
-          className="mx-auto mt-10 max-w-md rounded-2xl border border-white/[0.07] bg-ink-2/70 px-5 py-4 text-left"
+          className="mx-auto mt-6 max-w-md rounded-2xl border border-white/[0.07] bg-ink-2/70 px-5 py-4 text-left"
         >
           <p className="min-h-[52px] text-[16.5px] font-light leading-relaxed text-paper/90">
             {shown}
@@ -102,7 +108,7 @@ function Hero({ onStart }: { onStart: () => void }) {
 
         <button
           onClick={onStart}
-          className="mt-9 rounded-xl bg-champagne px-8 py-3.5 text-[15px] font-semibold text-ink transition hover:bg-[#f0d6b4]"
+          className="mt-7 rounded-xl bg-champagne px-8 py-3.5 text-[15px] font-semibold text-ink transition hover:bg-[#f0d6b4]"
         >
           ابدأ المحادثة
         </button>
