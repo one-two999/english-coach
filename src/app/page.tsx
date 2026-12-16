@@ -146,10 +146,30 @@ function Foot() {
     <footer className="border-t border-white/5 px-5 py-10">
       <div className="mx-auto max-w-4xl space-y-2 text-center">
         <Visits />
-        <p className="flex items-center justify-center gap-2.5 text-[12px] font-light text-mist/45">
-          تطوير وبرمجة
-          <Signature className="h-9 w-auto" />
-        </p>
+        <a
+          href="https://www.snapchat.com/add/dr-smart"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="group mx-auto flex w-fit items-center gap-2.5 rounded-full border border-white/10 px-4 py-2.5 text-[12.5px] font-light text-mist transition hover:border-champagne/40 hover:text-paper"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.4}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+            className="h-[17px] w-[17px] text-champagne/70 transition group-hover:text-champagne"
+          >
+            <path d="M20.5 11.5a7.8 8.5 0 0 1-11.2 7.7L4 20.5l1.4-4.8a8.5 8.5 0 1 1 15.1-4.2z" />
+          </svg>
+          مراسلة المبرمج
+        </a>
+
+        <div className="flex justify-center pt-1">
+          <Signature className="h-8 w-auto" />
+        </div>
       </div>
     </footer>
   );
