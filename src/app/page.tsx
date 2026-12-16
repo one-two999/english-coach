@@ -1,6 +1,7 @@
 "use client";
 
 import Signature from "@/components/Signature";
+import Visits from "@/components/Visits";
 import { useEffect, useState } from "react";
 import { readProgress, humanMinutes, type Progress } from "@/lib/progress";
 import { BRAND } from "@/lib/brand";
@@ -143,6 +144,7 @@ function Foot() {
         <p className="text-[12px] font-light text-mist/60">
           {BRAND.name} — تدرّب متى ما تبي، بدون حساب وبدون مقابل.
         </p>
+        <Visits />
         <p className="flex items-center justify-center gap-2.5 text-[12px] font-light text-mist/45">
           تطوير وبرمجة
           <Signature className="h-9 w-auto" />
