@@ -240,12 +240,15 @@ function Topics({ onPick }: { onPick: (t: Topic) => void }) {
 function Foot() {
   return (
     <footer className="border-t border-white/5 px-5 py-10">
-      <div className="mx-auto max-w-4xl space-y-1.5">
+      <div className="mx-auto max-w-4xl space-y-1">
         <p className="text-[12px] font-light text-mist/60">
           {BRAND.name} — تدرّب متى ما تبي، بدون حساب وبدون مقابل.
         </p>
-        <p className="text-[12px] font-light text-mist/45">
-          تطوير وبرمجة <span className="text-champagne/70">Sami</span>
+        <p className="flex items-center gap-2 text-[12px] font-light text-mist/45">
+          تطوير وبرمجة
+          <span dir="ltr" className="sig" aria-label="Sami">
+            S
+          </span>
         </p>
       </div>
     </footer>
