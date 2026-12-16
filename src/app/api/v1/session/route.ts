@@ -138,9 +138,10 @@ export async function POST(request: NextRequest) {
   // بدون context يبقى الوجه صامتاً ولا يرد — ننشئه تلقائياً لكل موضوع.
   // وإذا جاءنا حوار سابق، نبني شخصية تكمل منه بدل ما ترحّب من جديد.
   const recap = Array.isArray(body.recap) ? body.recap : [];
-  const contextId =
-    (recap.length ? await recapContext(key, body.topicId, recap, who) : null) ??
-    (await ensureContext(key, body.topicId));
+  const resumeId = recap.length
+    ? await recapContext(key, body.topicId, recap, who)
+    : null;
+  const contextId = resumeId ?? (await ensureContext(key, body.topicId));
 
   const persona: Record<string, string> = {
     language: process.env.AVATAR_LANGUAGE || "en",
@@ -219,7 +220,8 @@ export async function POST(request: NextRequest) {
         sessionId: parsed?.data?.session_id ?? null,
         sandbox,
         hasContext: Boolean(contextId),
-        remembered: remembered || recap.length > 0,
+        remembered: remembered || Boolean(resumeId),
+        recapUsed: Boolean(resumeId),
       },
     });
   } catch (err) {

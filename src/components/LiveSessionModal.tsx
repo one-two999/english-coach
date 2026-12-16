@@ -64,6 +64,8 @@ export default function LiveSessionModal({
   const [ended, setEnded] = useState(false);
   const [renewing, setRenewing] = useState(false);
   const [remembered, setRemembered] = useState(false);
+  /** تشخيص مؤقت: كم سطر انسجل، وهل وصل للجلسة الجديدة */
+  const [diag, setDiag] = useState({ lines: 0, sent: -1, ok: false });
 
   const open = Boolean(topic);
   const running = state === "live" || state === "demo";
@@ -257,6 +259,9 @@ export default function LiveSessionModal({
       setState("connecting");
     }
 
+    const sentLines_ = isRenewal ? linesRef.current.slice(-12) : [];
+    const sentLines = sentLines_.length;
+
     const res = await fetch("/api/v1/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -267,7 +272,7 @@ export default function LiveSessionModal({
         // عند التجديد فقط: اربط الجلسة الجديدة بذاكرة السابقة،
         // وابعث الحوار ليكمل أليكس من حيث وقف
         prevSessionId: isRenewal ? lastSessionRef.current : "",
-        recap: isRenewal ? linesRef.current.slice(-12) : [],
+        recap: isRenewal ? sentLines_ : [],
       }),
     });
     const json = await res.json();
@@ -284,7 +289,14 @@ export default function LiveSessionModal({
 
     setSilent(json.data?.hasContext === false);
     lastSessionRef.current = String(json.data?.sessionId ?? "");
-    if (isRenewal) setRemembered(Boolean(json.data?.remembered));
+    if (isRenewal) {
+      setRemembered(Boolean(json.data?.remembered));
+      setDiag((d) => ({
+        ...d,
+        sent: sentLines,
+        ok: Boolean(json.data?.recapUsed),
+      }));
+    }
 
     if (json.data?.demo || !json.data?.sessionToken) {
       setState("demo");
@@ -339,10 +351,14 @@ export default function LiveSessionModal({
       if (!t) return;
       setHeard(t);
       linesRef.current.push({ who: "user", text: t });
+      setDiag((d) => ({ ...d, lines: linesRef.current.length }));
     });
     session.on(AgentEventsEnum.AVATAR_TRANSCRIPTION, (e: any) => {
       const t = String(e?.text ?? "").trim();
-      if (t) linesRef.current.push({ who: "alex", text: t });
+      if (t) {
+        linesRef.current.push({ who: "alex", text: t });
+        setDiag((d) => ({ ...d, lines: linesRef.current.length }));
+      }
     });
 
     await session.start();
@@ -382,6 +398,7 @@ export default function LiveSessionModal({
     linesRef.current = [];
     setRenewing(false);
     setRemembered(false);
+    setDiag({ lines: 0, sent: -1, ok: false });
     void attempt();
   }
 
@@ -581,6 +598,13 @@ export default function LiveSessionModal({
                   : "تكلم وهو يسمعك"}
             </span>
           </div>
+        )}
+
+        {running && (
+          <p className="text-center text-[11px] font-light text-mist/45">
+            تشخيص — مسجّل: {diag.lines} سطر
+            {diag.sent >= 0 && ` · أُرسل: ${diag.sent} · الذاكرة: ${diag.ok ? "نجحت" : "فشلت"}`}
+          </p>
         )}
 
         {running && heard && (
