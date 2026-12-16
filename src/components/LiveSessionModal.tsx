@@ -24,6 +24,7 @@ export default function LiveSessionModal({
   const [speaking, setSpeaking] = useState(false);
   const [muted, setMuted] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [micOk, setMicOk] = useState<boolean | null>(null);
 
   const open = Boolean(topic);
   const running = state === "live" || state === "demo";
@@ -46,6 +47,7 @@ export default function LiveSessionModal({
     setError("");
     setSilent(false);
     setMuted(false);
+    setMicOk(null);
   }, []);
 
   useEffect(() => {
@@ -66,6 +68,21 @@ export default function LiveSessionModal({
   async function start() {
     if (!topic) return;
     setError("");
+
+    // نطلب إذن الميكروفون هنا مباشرة، داخل ضغطة المستخدم.
+    // لو تأخرنا، متصفح الآيفون يرفض الطلب والجلسة تفتح بلا سمع.
+    try {
+      const probe = await navigator.mediaDevices.getUserMedia({ audio: true });
+      probe.getTracks().forEach((t) => t.stop());
+      setMicOk(true);
+    } catch {
+      setMicOk(false);
+      setError(
+        "لازم تسمح بالميكروفون عشان يسمعك أليكس. اضغط على أيقونة الإعدادات في شريط العنوان واسمح بالميكروفون، ثم جرّب مرة ثانية."
+      );
+      return;
+    }
+
     setState("connecting");
 
     try {
@@ -106,6 +123,18 @@ export default function LiveSessionModal({
       await session.start();
       if (videoRef.current) session.attach(videoRef.current);
       setState("live");
+
+      // الـ SDK يبتلع فشل الميكروفون بصمت، فنتأكد بأنفسنا ونعيد المحاولة
+      try {
+        const vc: any = session.voiceChat;
+        const state = String(vc?.state ?? "").toLowerCase();
+        if (vc?.start && state !== "active") {
+          await vc.start();
+        }
+        setMicOk(true);
+      } catch {
+        setMicOk(false);
+      }
     } catch (e) {
       setError((e as Error).message || "فشل الاتصال");
       setState("idle");
@@ -176,7 +205,7 @@ export default function LiveSessionModal({
                   {state === "connecting" ? "جاري فتح الجلسة…" : "جاهز تبدأ؟"}
                 </p>
                 <p className="mt-1.5 text-[12.5px] font-light leading-relaxed text-mist">
-                  اضغط ابدأ واسمح بالميكروفون، وبيحييك أليكس أول ما يجهز.
+                  اضغط ابدأ، واسمح بالميكروفون لما يطلب منك — بدونه بيتكلم وما يسمعك.
                 </p>
               </div>
             </div>
@@ -237,6 +266,13 @@ export default function LiveSessionModal({
               انطق
             </button>
           </div>
+        )}
+
+        {running && micOk === false && (
+          <p className="rounded-xl border border-red-400/20 bg-red-400/[0.07] px-3.5 py-2.5 text-[12.5px] font-light leading-relaxed text-red-300">
+            الميكروفون ما اشتغل، فأليكس يتكلم وما يسمعك. اكتب له في الخانة
+            تحت، أو أعد فتح الجلسة واسمح بالميكروفون.
+          </p>
         )}
 
         {error && (
